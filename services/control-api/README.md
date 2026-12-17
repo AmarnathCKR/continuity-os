@@ -4,7 +4,7 @@ Node.js and TypeScript API for tenants, the registry and, later, contracts, poli
 Design: [ADR-0003](../../docs/adr/0003-control-api-technology-stack.md) and
 [control plane architecture](../../docs/architecture/control-plane.md).
 
-_Status: health checks and the tenant-isolated database layer exist. No sign-in or tenant routes yet._
+_Status: health checks, the tenant-isolated database layer, token checks and `/me` exist. No tenant routes yet._
 
 ## Commands
 
@@ -15,6 +15,7 @@ Run from the repository root.
 | `make api` | Run on <http://127.0.0.1:8080> and restart on changes |
 | `make migrate`, `make migrate-down` | Apply all migrations, or undo the latest |
 | `make test-integration` | Database tests; needs `make infra-up` or `make db-bootstrap` first |
+| `make test-keycloak` | Real sign-in against the local Keycloak. Not run in CI; needs `make keycloak-bootstrap` first |
 | `make openapi` | Regenerate [openapi.json](../../docs/api/openapi.json) after changing a route |
 | `make check` | All checks, including a stale `openapi.json` |
 
@@ -28,16 +29,20 @@ Run from the repository root.
 | `src/errors.ts` | Error codes and the response envelope |
 | `src/logging.ts` | Log format and the allowlist of fields |
 | `src/telemetry.ts`, `src/http-telemetry.ts` | Traces, metrics and one log line per request |
+| `src/auth/` | Token verification and the hook that protects routes |
 | `src/database.ts` | Connection pool and the only access to tenant data |
 | `src/database-schema.ts` | Table types; keep in step with `migrations/` |
 | `migrations/` | SQL migrations, each with a `Down Migration` section |
 | `integration/` | Database tests, run as the runtime role |
+| `integration-keycloak/` | Sign-in tests against a real Keycloak |
 | `src/modules/` | One directory per feature |
 
 ## Rules for new code
 
 - **Routes:** declare Zod schemas for all input and every response, with `default: errorEnvelope`.
   Use `z.strictObject` for input so that unknown fields are rejected.
+- **Protection:** register routes inside the authenticated scope in `app.ts`. A test fails if any
+  documented route except the health checks works without a token. Get the caller from `currentUser`.
 - **Errors:** throw `AppError` with a code from `errors.ts`. Anything else becomes a generic 500.
   Never rename a published code.
 - **Logs:** a field not listed in `logging.ts` is dropped. Error messages appear only when
@@ -46,7 +51,7 @@ Run from the repository root.
 - **Settings:** add them to `config.ts` and `.env.example`. `make api` passes on only declared settings,
   which keeps database administrator credentials out of this process.
 
-- **Queries:** use `withTenant` or `withUser`. Filter by `tenant_id` as well, and check membership inside
+- **Queries:** use `withTenant` or `withUser`. `withIdentity` is only for finding the signed-in user. Filter by `tenant_id` as well, and check membership inside
   the transaction. Setting a tenant is not proof of access.
 - **Tables:** every table needs `tenant_id`, enabled and forced row-level security, a tenant policy,
   keys that include `tenant_id`, and only the grants it needs. `integration/isolation-catalog.ts`

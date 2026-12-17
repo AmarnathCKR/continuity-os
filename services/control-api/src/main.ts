@@ -1,6 +1,8 @@
 import { buildApp } from "./app.ts";
+import { createTokenVerifier } from "./auth/token-verifier.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { DatabaseStartupError, TenantDatabase } from "./database.ts";
+import { resolveUser } from "./modules/users/users.ts";
 import { createTelemetry } from "./telemetry.ts";
 
 async function main(): Promise<void> {
@@ -14,7 +16,11 @@ async function main(): Promise<void> {
   const app = await buildApp({
     config,
     telemetry,
-    checkReadiness: () => database.ping(),
+    dependencies: {
+      checkReadiness: () => database.ping(),
+      verifyToken: createTokenVerifier(config),
+      resolveUser: (principal) => resolveUser(database, principal),
+    },
   });
   // Before accepting requests: an unsafe role would silently disable tenant isolation.
   await database.assertRestrictedRole();

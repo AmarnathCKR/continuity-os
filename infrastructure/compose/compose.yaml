@@ -68,6 +68,8 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run make setup}
+      # Replaces the placeholder in the realm file, which is imported only once.
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?run make setup}
       # Fixed public hostname: browser and API must see the same token issuer.
       KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8081}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"

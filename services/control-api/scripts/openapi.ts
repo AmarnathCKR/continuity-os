@@ -18,12 +18,20 @@ const config = loadConfig({
   DB_POOL_MIN: "0",
   DB_POOL_MAX: "1",
   DB_STATEMENT_TIMEOUT_MS: "1000",
+  OIDC_ISSUER_URL: "http://localhost:8081/realms/continuityos",
+  OIDC_JWKS_URL: "http://localhost:8081/unused",
+  OIDC_AUDIENCE: "continuityos-api",
+  OIDC_CLIENT_ID: "continuityos-console",
 });
 const telemetry = createTelemetry(config);
 const app = await buildApp({
   config,
   telemetry,
-  checkReadiness: async () => {},
+  dependencies: {
+    checkReadiness: async () => {},
+    verifyToken: () => Promise.reject(new Error("unused")),
+    resolveUser: () => Promise.reject(new Error("unused")),
+  },
 });
 await app.ready();
 const document = `${JSON.stringify(app.swagger(), null, 2)}\n`;

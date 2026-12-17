@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 and 02 are done, and task 03 is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 to 03 are done, and task 04 is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -77,7 +77,7 @@ Areas: `infrastructure/compose/postgres`, migrations, API data access, `Makefile
 
 ### 04. Authentication and user provisioning
 
-Areas: API authentication, `/me` routes, Keycloak realm, local user seed.
+Areas: API authentication, `/me`, Keycloak realm, local user seed.
 
 - Every invalid-token case in ADR-0005 is rejected. Tokens signed with a rotated key are accepted.
 - Concurrent first requests create exactly one user.
@@ -87,6 +87,8 @@ Areas: API authentication, `/me` routes, Keycloak realm, local user seed.
 
 ### 05. Organizations, permissions and audit
 
+- `GET /me/organizations` lists the caller's organizations with signed cursors. Moved from task 04,
+  because no organization could exist before this task.
 - The organization, its first owner and the audit record commit together or not at all.
 - Membership and permission are checked in the same transaction as the operation.
 - Every role is tested against every permission.
@@ -168,9 +170,9 @@ Added by the task that first needs them, with placeholders in `.env.example`:
 | Setting | Task |
 |---|---|
 | `MIGRATOR_DB_PASSWORD`; `DATABASE_MIGRATOR_URL` replaces `DATABASE_MIGRATION_URL`; `APP_DB_USER` removed because role names are fixed | 03 |
-| `OIDC_CLIENT_SECRET`, `DEV_USER_PASSWORD` | 04 |
+| `OIDC_CLIENT_SECRET`, `OIDC_JWKS_URL`, `DEV_USER_PASSWORD` | 04 |
 | `INVITATION_TTL_HOURS` (72) | 07 |
-| `CURSOR_SIGNING_KEY` | 08 |
+| `CURSOR_SIGNING_KEY` | 05 |
 | `SESSION_ENCRYPTION_KEY`, idle and absolute limits | 10 |
 | `CONTROL_API_BASE_URL` replaces `NEXT_PUBLIC_API_BASE_URL`; `CORS_ALLOWED_ORIGINS` removed | 10 |
 

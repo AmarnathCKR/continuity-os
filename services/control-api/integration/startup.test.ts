@@ -116,9 +116,9 @@ test("readiness fails while the database is unreachable", async (t) => {
   const url = new URL(database.appUrl);
   url.port = "1";
   const offline = database.open({ DATABASE_URL: url.href });
-  const { app, close } = await createTestApp({}, undefined, () =>
-    offline.ping(),
-  );
+  const { app, close } = await createTestApp({}, undefined, {
+    checkReadiness: () => offline.ping(),
+  });
   t.after(async () => {
     await close();
     await offline.close();

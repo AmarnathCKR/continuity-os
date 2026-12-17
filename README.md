@@ -9,7 +9,7 @@ contracts**, which are evaluated against real application events and controlled 
 experiments.
 
 > **Status: Milestone 1, control plane, in progress.** The local infrastructure and the skeleton of
-> the control API exist, with tenant isolation in the database. Sign-in, organizations and the console are not built yet.
+> the control API exist, with tenant isolation in the database and access-token checks. The sign-in pages, organizations and the console are not built yet.
 
 ## Quick start
 
@@ -20,12 +20,15 @@ make setup      # install dependencies, create .env with random local secrets, e
 make doctor     # check required tools
 make infra-up   # start PostgreSQL, Redis and Keycloak
 make migrate    # create the database tables
+make keycloak-bootstrap   # create the local test users
 make check      # hygiene, policy, lint, type, unit and API document checks
 make api        # run the control API on http://127.0.0.1:8080
 ```
 
 Run `make test-integration` for the database tests. Already have an older local setup? Run
-`make setup db-bootstrap migrate` once. It keeps your data.
+`make setup db-bootstrap migrate keycloak-bootstrap` once. It keeps your data.
+
+The local test users are `alice`, `bob` and `carol`. They share `DEV_USER_PASSWORD` from `.env`.
 
 | Service | Address | Notes |
 |---|---|---|

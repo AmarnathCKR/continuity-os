@@ -7,8 +7,9 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace";
-import { type App, buildApp } from "./app.ts";
+import { type App, buildApp, type Dependencies } from "./app.ts";
 import { type Config, loadConfig } from "./config.ts";
+import { AppError } from "./errors.ts";
 import { createTelemetry } from "./telemetry.ts";
 
 export const TEST_ENV: Readonly<Record<string, string>> = {
@@ -23,6 +24,10 @@ export const TEST_ENV: Readonly<Record<string, string>> = {
   DB_POOL_MIN: "0",
   DB_POOL_MAX: "2",
   DB_STATEMENT_TIMEOUT_MS: "1000",
+  OIDC_ISSUER_URL: "http://localhost:8081/realms/continuityos",
+  OIDC_JWKS_URL: "http://localhost:8081/unused",
+  OIDC_AUDIENCE: "continuityos-api",
+  OIDC_CLIENT_ID: "continuityos-console",
 };
 
 export interface MetricPoint {
@@ -35,7 +40,7 @@ export interface MetricPoint {
 export async function createTestApp(
   overrides: Record<string, string> = {},
   addRoutes?: (app: App) => void,
-  checkReadiness: () => Promise<void> = async () => {},
+  dependencies: Partial<Dependencies> = {},
 ) {
   const config: Config = loadConfig({ ...TEST_ENV, ...overrides });
   const spans = new InMemorySpanExporter();
@@ -52,7 +57,12 @@ export async function createTestApp(
   const app = await buildApp({
     config,
     telemetry,
-    checkReadiness,
+    dependencies: {
+      checkReadiness: async () => {},
+      verifyToken: () => Promise.reject(new AppError("UNAUTHENTICATED")),
+      resolveUser: () => Promise.reject(new AppError("UNAUTHENTICATED")),
+      ...dependencies,
+    },
     logStream: { write: (line) => void lines.push(line) },
   });
   addRoutes?.(app);

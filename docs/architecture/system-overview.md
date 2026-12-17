@@ -22,6 +22,8 @@ flowchart LR
   so the browser and the API see the same issuer.
 
 - **Control API:** a skeleton with health checks, the standard error format, logs, traces and metrics.
-  Its readiness check uses the database. No route reads tenant data yet, and Keycloak is not used.
+  Its readiness check uses the database. No route reads tenant data yet.
+- **Sign-in:** the API verifies Keycloak access tokens and creates a user on their first request.
+  `GET /api/v1/me` returns that user. There are no sign-in pages yet.
 
 Application services run on the host during development and connect through `localhost`.
