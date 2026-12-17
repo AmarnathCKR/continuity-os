@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(az *)",
+      "Bash(aws *)",
+      "Bash(gcloud *)",
+      "Bash(doctl *)",
+      "Bash(terraform plan *)",
+      "Bash(terraform apply *)",
+      "Bash(terraform destroy *)",
+      "Bash(pulumi up *)",
+      "Bash(pulumi destroy *)",
+      "Bash(docker push *)",
+      "Bash(vercel deploy *)",
+      "Bash(netlify deploy *)",
+      "Bash(wrangler deploy *)",
+      "Bash(fly deploy *)",
+      "Bash(serverless deploy *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh release create *)",
+      "Bash(git tag *)",
+      "Bash(git rebase *)",
+      "Bash(git reset *)",
+      "Bash(git clean *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-cloud-operations.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

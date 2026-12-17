@@ -1,11 +1,11 @@
 # Roadmap
 
 Scope and exit criteria are in section 25 of the
-[specification](../product/continuityos-project-spec.md).
+[specification](../../PROJECT_SPEC.md).
 
 | Milestone | Outcome | Status |
 |---|---|---|
-| 0 | Engineering foundation | In progress |
+| 0 | Engineering foundation | Done |
 | 1 | Control plane: sign-in, tenants, registry | Next |
 | 2 | Event ingestion | |
 | 3 | Contract engine | |
@@ -23,6 +23,7 @@ Scope and exit criteria are in section 25 of the
 | Keycloak at `keycloak:8080` | `localhost:8081` | Port 8080 is the control API, and the browser cannot resolve `keycloak` |
 | `DATABASE_URL` uses the main PostgreSQL user | Separate application role | The main user is a superuser and bypasses row-level security |
 | Container hostnames in `.env.example` | `localhost` | Services run on the host during development |
+| Runbooks in `docs/operations/runbooks/` | `docs/runbooks/` | Matches the documentation map in `CLAUDE.md` |
 
 ## Spec issues to resolve
 

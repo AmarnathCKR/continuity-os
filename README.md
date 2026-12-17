@@ -19,7 +19,7 @@ You need Git, Node.js 24+ (with Corepack), Make, and a container runtime with Do
 make setup      # install dependencies, create .env with random local secrets, enable git hooks
 make doctor     # check required tools
 make infra-up   # start PostgreSQL, Redis and Keycloak
-make check      # policy, lint, type and unit checks
+make check      # hygiene, policy, lint, type and unit checks
 ```
 
 | Service | Address | Notes |
@@ -45,6 +45,16 @@ All ports bind to loopback. Run `make help` for every command.
 Each directory that is still empty has a README saying what belongs there and which milestone
 adds it.
 
+## Development workflow
+
+`main` changes only through pull requests from short-lived branches. The local git hooks refuse
+commits and pushes to `main`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[GitHub governance guide](docs/GITHUB_GOVERNANCE.md).
+
+Claude Code reads [CLAUDE.md](CLAUDE.md), plus the rules, skills and cloud-command guard in
+`.claude/`. See the [playbook](docs/CLAUDE_CODE_PLAYBOOK.md) and the
+[governance pack guide](docs/GOVERNANCE_PACK.md).
+
 ## Zero-cost policy
 
 Everything runs locally with no paid cloud, API or AI service. No Azure resource may be created.
@@ -53,10 +63,10 @@ Everything runs locally with no paid cloud, API or AI service. No Azure resource
 
 ## Documentation
 
-- [Product and engineering specification](docs/product/continuityos-project-spec.md)
+- [Product and engineering specification](PROJECT_SPEC.md)
 - [Architecture overview](docs/architecture/system-overview.md)
 - [Roadmap and spec issues to resolve](docs/planning/roadmap.md)
 - [Architecture decisions](docs/adr/README.md)
 - [Threat model](docs/security/threat-model.md)
-- [Local stack troubleshooting](docs/operations/local-stack.md)
+- [Local stack troubleshooting](docs/runbooks/local-stack.md)
 - [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
