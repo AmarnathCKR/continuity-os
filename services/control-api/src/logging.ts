@@ -7,6 +7,7 @@ const ALLOWED_FIELDS: ReadonlySet<string> = new Set([
   "trace_id",
   "span_id",
   "tenant_id",
+  "user_id",
   "correlation_id",
   "event_id",
   "http_method",

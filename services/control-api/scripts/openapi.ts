@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { buildApp } from "../src/app.ts";
 import { loadConfig } from "../src/config.ts";
+import { TenantDatabase } from "../src/database.ts";
 import { createTelemetry } from "../src/telemetry.ts";
 
 const FILE = new URL("../../../docs/api/openapi.json", import.meta.url);
@@ -22,6 +23,7 @@ const config = loadConfig({
   OIDC_JWKS_URL: "http://localhost:8081/unused",
   OIDC_AUDIENCE: "continuityos-api",
   OIDC_CLIENT_ID: "continuityos-console",
+  CURSOR_SIGNING_KEY: "unused".padEnd(32, "-"),
 });
 const telemetry = createTelemetry(config);
 const app = await buildApp({
@@ -31,6 +33,11 @@ const app = await buildApp({
     checkReadiness: async () => {},
     verifyToken: () => Promise.reject(new Error("unused")),
     resolveUser: () => Promise.reject(new Error("unused")),
+    // Connects only when queried, which never happens here.
+    database: new TenantDatabase(config, {
+      meter: telemetry.meter,
+      onIdleError: () => {},
+    }),
   },
 });
 await app.ready();

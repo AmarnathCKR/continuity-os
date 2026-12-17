@@ -60,6 +60,23 @@ export class TenantDatabase {
     );
   }
 
+  /** Runs one transaction in the scope of an organization that the caller is about to create. */
+  withNewTenant<T>(
+    scope: { userId: string },
+    run: (tx: Tx, tenantId: string) => Promise<T>,
+  ): Promise<T> {
+    return this.#transaction({ user: scope.userId }, async (tx) => {
+      const { rows } = await sql<{ id: string }>`SELECT uuidv7() AS id`.execute(
+        tx,
+      );
+      const tenantId = rows[0]?.id ?? "";
+      await sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`.execute(
+        tx,
+      );
+      return run(tx, tenantId);
+    });
+  }
+
   /** Runs one transaction in which only the user's own memberships are visible. */
   withUser<T>(
     scope: { userId: string },

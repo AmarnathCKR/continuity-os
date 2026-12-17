@@ -22,7 +22,11 @@ flowchart LR
   so the browser and the API see the same issuer.
 
 - **Control API:** a skeleton with health checks, the standard error format, logs, traces and metrics.
-  Its readiness check uses the database. No route reads tenant data yet.
+  Users can create, list, read and rename organizations.
+- **Authorization:** each request checks the caller's membership and role in the same transaction as
+  its query. Changes also lock the membership, so access cannot be revoked halfway through.
+- **Audit:** organization changes write an audit record in the same transaction. Nothing can read them
+  through the API yet.
 - **Sign-in:** the API verifies Keycloak access tokens and creates a user on their first request.
   `GET /api/v1/me` returns that user. There are no sign-in pages yet.
 

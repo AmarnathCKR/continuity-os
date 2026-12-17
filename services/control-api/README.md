@@ -4,7 +4,8 @@ Node.js and TypeScript API for tenants, the registry and, later, contracts, poli
 Design: [ADR-0003](../../docs/adr/0003-control-api-technology-stack.md) and
 [control plane architecture](../../docs/architecture/control-plane.md).
 
-_Status: health checks, the tenant-isolated database layer, token checks and `/me` exist. No tenant routes yet._
+_Status: token checks, tenant isolation, organizations, role permissions and audit records exist. Members,
+projects and systems do not yet._
 
 ## Commands
 
@@ -30,6 +31,8 @@ Run from the repository root.
 | `src/logging.ts` | Log format and the allowlist of fields |
 | `src/telemetry.ts`, `src/http-telemetry.ts` | Traces, metrics and one log line per request |
 | `src/auth/` | Token verification and the hook that protects routes |
+| `src/auth/authorization.ts`, `src/auth/permissions.ts` | Membership checks, locks and the permission matrix |
+| `src/audit.ts`, `src/pagination.ts` | Audit records and signed page cursors |
 | `src/database.ts` | Connection pool and the only access to tenant data |
 | `src/database-schema.ts` | Table types; keep in step with `migrations/` |
 | `migrations/` | SQL migrations, each with a `Down Migration` section |
@@ -51,7 +54,12 @@ Run from the repository root.
 - **Settings:** add them to `config.ts` and `.env.example`. `make api` passes on only declared settings,
   which keeps database administrator credentials out of this process.
 
-- **Queries:** use `withTenant` or `withUser`. `withIdentity` is only for finding the signed-in user. Filter by `tenant_id` as well, and check membership inside
+- **Organization data:** use `authorizeRead` and `authorizeWrite`. They check membership and permission
+  inside the transaction. Call `recordAudit` in every change. Follow the lock order in
+  [ADR-0004](../../docs/adr/0004-tenant-isolation-and-api-routing.md#3-authorized-transaction).
+- **New organization routes:** add them to `ROUTES` in `integration/access.test.ts`. The tests fail until
+  you do, and then check every role and an outsider.
+- **Queries:** other code uses `withTenant` or `withUser`. `withIdentity` only finds the signed-in user. Filter by `tenant_id` as well, and check membership inside
   the transaction. Setting a tenant is not proof of access.
 - **Tables:** every table needs `tenant_id`, enabled and forced row-level security, a tenant policy,
   keys that include `tenant_id`, and only the grants it needs. `integration/isolation-catalog.ts`

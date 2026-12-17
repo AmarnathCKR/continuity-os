@@ -10,6 +10,7 @@ import {
 } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { findCurrentUserId } from "./auth/authentication.ts";
 import type { AppError } from "./errors.ts";
 import type { Telemetry } from "./telemetry.ts";
 
@@ -139,6 +140,9 @@ export class HttpTelemetry {
           http_method: method,
           http_route: route ?? "unmatched",
           http_status: status,
+          // Shows who tried to reach which organization, including when they were refused.
+          tenant_id: requestedOrganization(request),
+          user_id: findCurrentUserId(request),
           duration_ms: Math.round(seconds * 1_000_000) / 1000,
           error_code: error?.code,
           error_class: errorType,
@@ -151,6 +155,14 @@ export class HttpTelemetry {
     });
     span.end();
   }
+}
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function requestedOrganization(request: FastifyRequest): string | undefined {
+  const id = (request.params as Record<string, unknown> | undefined)
+    ?.organizationId;
+  return typeof id === "string" && UUID.test(id) ? id : undefined;
 }
 
 function causeCode(error: AppError | undefined): string | undefined {

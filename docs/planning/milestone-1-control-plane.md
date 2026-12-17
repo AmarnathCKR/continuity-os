@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 to 03 are done, and task 04 is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 to 04 are done, and task 05 is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -98,6 +98,7 @@ Areas: API authentication, `/me`, Keycloak realm, local user seed.
 
 ### 06. Idempotency
 
+- `POST /organizations` starts requiring `Idempotency-Key`. Task 05 added the route without it.
 - Parallel requests with the same key execute once and return the same result.
 - The same key with a different body returns 409. A failed request can be retried.
 - Keys cannot be replayed by another user, another organization or a revoked member.

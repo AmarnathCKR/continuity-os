@@ -24,6 +24,11 @@ export function requireAuthentication(
   });
 }
 
+/** For logs only. Returns undefined when the caller was not authenticated. */
+export function findCurrentUserId(request: FastifyRequest): string | undefined {
+  return currentUsers.get(request)?.id;
+}
+
 /** Fails if the route was registered outside an authenticated scope. */
 export function currentUser(request: FastifyRequest): CurrentUser {
   const user = currentUsers.get(request);

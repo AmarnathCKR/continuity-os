@@ -1,7 +1,7 @@
 # Control plane architecture (target)
 
-**Partly built.** The API skeleton, database roles, tenant isolation and access-token checks exist. The
-console, browser sessions and all tenant routes do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
+**Partly built.** The API skeleton, database roles, tenant isolation, access-token checks and
+organizations exist. Members, the registry, the console and browser sessions do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
 describes the Milestone 1 target in
 [ADR-0003](../adr/0003-control-api-technology-stack.md),
 [ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md) and
@@ -51,6 +51,7 @@ flowchart LR
 | 11.2 | Client sets `expiresAt` | Server sets expiry | Clients cannot extend an invitation |
 | 12.1 | Migration role not defined | Dedicated migration role | Superusers bypass RLS |
 | 12.1 | `slug` on `organizations`, uniqueness not stated | Not unique | A conflict would reveal that another organization exists |
+| 11.2 | `PATCH` organization takes `name` and `settings` | `name` only | No settings are defined yet |
 | 12.1 | `users.email` | Stored only if Keycloak has verified it | Other members see it, so it must not be a claim anyone can make |
 | 19 | No signing-key address | `OIDC_JWKS_URL` | The address comes from configuration, never from a token |
 | 19 | One database URL and user | Separate URLs and fixed role names for migrations and services | Migrations must grant access to a known role |

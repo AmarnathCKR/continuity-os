@@ -20,6 +20,7 @@ async function main(): Promise<void> {
       checkReadiness: () => database.ping(),
       verifyToken: createTokenVerifier(config),
       resolveUser: (principal) => resolveUser(database, principal),
+      database,
     },
   });
   // Before accepting requests: an unsafe role would silently disable tenant isolation.
