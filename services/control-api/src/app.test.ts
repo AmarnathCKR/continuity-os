@@ -86,8 +86,10 @@ test("health checks succeed and carry a request ID", async (t) => {
 });
 
 test("readiness fails when a dependency is unavailable", async (t) => {
-  const { app, close } = await createTestApp({}, undefined, async () => {
-    throw new AppError("SERVICE_UNAVAILABLE");
+  const { app, close } = await createTestApp({}, undefined, {
+    checkReadiness: async () => {
+      throw new AppError("SERVICE_UNAVAILABLE");
+    },
   });
   t.after(close);
   const ready = await app.inject("/api/v1/health/ready");

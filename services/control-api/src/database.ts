@@ -15,8 +15,8 @@ export class DatabaseStartupError extends Error {
 }
 
 /**
- * The only way to reach tenant data. Queries run inside withTenant or withUser, which set the
- * context that row-level security requires. Without it, every query returns nothing (ADR-0004).
+ * The only way to reach tenant data. Queries run inside withTenant, withUser or withIdentity, which
+ * set the context that row-level security requires. Without it, every query returns nothing (ADR-0004).
  */
 export class TenantDatabase {
   readonly #pool: pg.Pool;
@@ -68,20 +68,43 @@ export class TenantDatabase {
     return this.#transaction({ user: scope.userId }, run);
   }
 
+  /** Runs one transaction in which only the user row of a verified identity is visible. */
+  async withIdentity<T>(
+    identity: { issuer: string; subject: string },
+    run: (tx: Tx) => Promise<T>,
+  ): Promise<T> {
+    if (!identity.issuer || !identity.subject)
+      throw new TypeError("Database context needs an issuer and a subject");
+    return this.#transaction(
+      { issuer: identity.issuer, subject: identity.subject },
+      run,
+    );
+  }
+
   async #transaction<T>(
-    context: { tenant?: string; user: string },
+    context: {
+      tenant?: string;
+      user?: string;
+      issuer?: string;
+      subject?: string;
+    },
     run: (tx: Tx) => Promise<T>,
   ): Promise<T> {
     // An empty tenant ID would otherwise mean "no tenant", which permits different reads.
-    for (const id of Object.values(context)) {
-      if (!UUID.test(id)) throw new TypeError("Database context needs a UUID");
+    for (const id of [context.tenant, context.user]) {
+      if (id !== undefined && !UUID.test(id))
+        throw new TypeError("Database context needs a UUID");
     }
     try {
       return await this.#db.transaction().execute(async (tx) => {
         // `true` limits the setting to this transaction, so a pooled connection cannot keep it.
         await sql`SELECT
           set_config('app.tenant_id', ${context.tenant ?? ""}, true),
-          set_config('app.user_id', ${context.user}, true)`.execute(tx);
+          set_config('app.user_id', ${context.user ?? ""}, true),
+          set_config('app.oidc_issuer', ${context.issuer ?? ""}, true),
+          set_config('app.oidc_subject', ${context.subject ?? ""}, true)`.execute(
+          tx,
+        );
         return run(tx);
       });
     } catch (error) {

@@ -3,11 +3,11 @@ PNPM := corepack pnpm
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml --profile core
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
-	db-bootstrap migrate migrate-down test-integration api openapi \
+	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
 	openapi-check lint format typecheck test policy hygiene security check
 
 help: ## List commands
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-17s %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-19s %s\n", $$1, $$2}'
 
 doctor: ## Check required local tools
 	@node scripts/doctor.ts
@@ -39,6 +39,10 @@ db-bootstrap: ## Create or update database roles; keeps data
 	$(COMPOSE) exec -T postgres sh /docker-entrypoint-initdb.d/01-roles.sh
 	$(COMPOSE) exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -f /docker-entrypoint-initdb.d/02-database.sql'
 
+keycloak-bootstrap: ## Create or update the local realm and test users; keeps data
+	$(COMPOSE) up -d --wait keycloak
+	@node scripts/keycloak-bootstrap.ts
+
 migrate: ## Apply database migrations
 	$(PNPM) --filter @continuityos/control-api migrate
 
@@ -47,6 +51,9 @@ migrate-down: ## Undo the latest database migration
 
 test-integration: ## Run database tests; needs PostgreSQL running
 	$(PNPM) --filter @continuityos/control-api test:integration
+
+test-keycloak: ## Check sign-in and tokens against the local Keycloak
+	$(PNPM) --filter @continuityos/control-api test:keycloak
 
 api: ## Run the control API and restart it on changes
 	$(PNPM) --filter @continuityos/control-api dev

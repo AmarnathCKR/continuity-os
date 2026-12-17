@@ -142,6 +142,8 @@ export class HttpTelemetry {
           duration_ms: Math.round(seconds * 1_000_000) / 1000,
           error_code: error?.code,
           error_class: errorType,
+          // Explains a rejection, such as an expired token, without exposing the reason to clients.
+          cause_code: causeCode(error),
           ...(failed && error && { err: error.cause ?? error }),
         },
         status === undefined ? "request aborted" : "request completed",
@@ -149,6 +151,15 @@ export class HttpTelemetry {
     });
     span.end();
   }
+}
+
+function causeCode(error: AppError | undefined): string | undefined {
+  const cause = error?.cause;
+  return cause instanceof Error &&
+    "code" in cause &&
+    typeof cause.code === "string"
+    ? cause.code
+    : undefined;
 }
 
 /** Uses the route template, never the raw URL, which can contain identifiers and secrets. */

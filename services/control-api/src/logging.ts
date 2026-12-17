@@ -15,6 +15,7 @@ const ALLOWED_FIELDS: ReadonlySet<string> = new Set([
   "duration_ms",
   "error_code",
   "error_class",
+  "cause_code",
   "signal",
 ]);
 

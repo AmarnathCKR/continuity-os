@@ -16,6 +16,7 @@ export function registerHealthRoutes(
       schema: {
         operationId: "getLiveness",
         tags: ["health"],
+        security: [],
         summary: "The process is running",
         response,
       },
@@ -29,6 +30,7 @@ export function registerHealthRoutes(
       schema: {
         operationId: "getReadiness",
         tags: ["health"],
+        security: [],
         summary: "The service can accept requests",
         response,
       },

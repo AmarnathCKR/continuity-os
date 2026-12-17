@@ -29,6 +29,10 @@ test("every missing setting is reported at once", () => {
         "DB_POOL_MIN",
         "DB_STATEMENT_TIMEOUT_MS",
         "LOG_LEVEL",
+        "OIDC_AUDIENCE",
+        "OIDC_CLIENT_ID",
+        "OIDC_ISSUER_URL",
+        "OIDC_JWKS_URL",
         "REQUEST_TIMEOUT_MS",
       ]);
       return true;
@@ -44,6 +48,8 @@ for (const [setting, value] of [
   ["REQUEST_TIMEOUT_MS", "0"],
   ["OTEL_TRACES_EXPORTER", "otlp"],
   ["DATABASE_URL", "not a url"],
+  ["OIDC_JWKS_URL", "http://keys.example.test/certs"],
+  ["OIDC_ISSUER_URL", "file:///etc/passwd"],
   ["DATABASE_URL", "http://localhost/db"],
 ] as const) {
   test(`${setting}="${value}" is rejected`, () => {

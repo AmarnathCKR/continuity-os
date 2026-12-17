@@ -8,6 +8,17 @@ function isPostgresUrl(value: string): boolean {
   );
 }
 
+/** Tokens and signing keys may cross a network only over HTTPS. */
+function isSecureUrl(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const { protocol, hostname } = new URL(value);
+  return (
+    protocol === "https:" ||
+    (protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(hostname))
+  );
+}
+
 const exporter = z.enum(["none", "console"]);
 
 const configSchema = z.object({
@@ -30,6 +41,11 @@ const configSchema = z.object({
   DB_POOL_MIN: z.coerce.number().int().min(0).max(100),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(100),
   DB_STATEMENT_TIMEOUT_MS: milliseconds,
+  // Compared exactly with the token, so it must match what Keycloak writes.
+  OIDC_ISSUER_URL: z.string().refine(isSecureUrl),
+  OIDC_JWKS_URL: z.string().refine(isSecureUrl),
+  OIDC_AUDIENCE: z.string().min(1),
+  OIDC_CLIENT_ID: z.string().min(1),
   OTEL_TRACES_EXPORTER: exporter.default("none"),
   OTEL_METRICS_EXPORTER: exporter.default("none"),
 });

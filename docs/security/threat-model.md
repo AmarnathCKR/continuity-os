@@ -12,7 +12,9 @@ Skeleton. Each milestone fills in the rows it affects. "Planned" means no protec
 | Token theft from the browser | Tokens kept on the console server ([ADR-0005](../adr/0005-authentication-and-browser-sessions.md)) | 1 | Planned |
 | Session fixation or theft | New session ID at sign-in; `Secure`, `HttpOnly`, `SameSite=Strict` cookie; idle and absolute limits | 1 | Planned |
 | Cross-site request forgery | Exact `Origin` check plus session-bound CSRF token | 1 | Planned |
-| Forged or replayed access token | Signature, algorithm, issuer, audience, authorized party and expiry checks | 1 | Planned |
+| Forged or misused access token | Signature, algorithm, issuer, audience, authorized party and expiry checks | 1 | Active. A stolen token still works until it expires, at most 5 minutes |
+| Account takeover through a reused email | Users matched by issuer and subject, never by email | 1 | Active |
+| Public sign-in client misused | Confidential client, PKCE S256, single-use refresh tokens | 1 | Active in the local realm |
 | Stolen agent credential | Scoped, hashed, revocable credentials | 2 | Planned |
 | Malicious or oversized events | Schema validation, size and rate limits | 2 | Planned |
 | Event or action replay | Deduplication and idempotency keys | 2, 6 | Planned |

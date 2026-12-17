@@ -20,11 +20,15 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
+import { requireAuthentication } from "./auth/authentication.ts";
+import type { Principal, VerifyToken } from "./auth/token-verifier.ts";
 import type { Config } from "./config.ts";
 import { AppError, toAppError } from "./errors.ts";
 import { HttpTelemetry } from "./http-telemetry.ts";
 import { createLoggerOptions, SafeLogController } from "./logging.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
+import { registerUserRoutes } from "./modules/users/routes.ts";
+import type { CurrentUser } from "./modules/users/users.ts";
 import type { Telemetry } from "./telemetry.ts";
 
 export type App = FastifyInstance<
@@ -39,15 +43,21 @@ const MAX_BODY_BYTES = 64 * 1024;
 const REQUEST_ID_HEADER = "x-request-id";
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+export interface Dependencies {
+  /** Rejects when a dependency is unavailable. */
+  checkReadiness: () => Promise<void>;
+  verifyToken: VerifyToken;
+  resolveUser: (principal: Principal) => Promise<CurrentUser>;
+}
+
 /** Returns an app that is not yet listening, so that callers can add routes first. */
 export async function buildApp(options: {
   config: Config;
   telemetry: Telemetry;
-  /** Rejects when a dependency is unavailable. */
-  checkReadiness: () => Promise<void>;
+  dependencies: Dependencies;
   logStream?: { write(line: string): void };
 }): Promise<App> {
-  const { config } = options;
+  const { config, dependencies } = options;
   const http = new HttpTelemetry(options.telemetry);
   let closing = false;
 
@@ -58,6 +68,7 @@ export async function buildApp(options: {
   ) => {
     const appError = toAppError(error);
     http.recordError(request, appError);
+    if (appError.status === 401) reply.header("www-authenticate", "Bearer");
     return reply
       .code(appError.status)
       .header(REQUEST_ID_HEADER, request.id)
@@ -116,15 +127,27 @@ export async function buildApp(options: {
     openapi: {
       openapi: "3.1.0",
       info: { title: "ContinuityOS Control API", version: "1" },
+      components: {
+        securitySchemes: {
+          accessToken: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+        },
+      },
+      // Applies to every operation that does not opt out, as the health checks do.
+      security: [{ accessToken: [] }],
     },
     transform: jsonSchemaTransform,
     transformObject: jsonSchemaTransformObject,
   });
   await app.register(
-    async (scope) => registerHealthRoutes(scope as App, options.checkReadiness),
-    {
-      prefix: config.CONTROL_API_BASE_PATH,
+    async (api) => {
+      registerHealthRoutes(api as App, dependencies.checkReadiness);
+      // Everything except health checks belongs in here.
+      await api.register(async (scope) => {
+        requireAuthentication(scope as App, dependencies);
+        registerUserRoutes(scope as App);
+      });
     },
+    { prefix: config.CONTROL_API_BASE_PATH },
   );
   return app;
 }

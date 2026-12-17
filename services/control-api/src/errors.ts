@@ -29,6 +29,16 @@ const ERRORS = {
     errorClass: "validation",
     message: "The request could not be read.",
   },
+  UNAUTHENTICATED: {
+    status: 401,
+    errorClass: "authentication",
+    message: "A valid access token is required.",
+  },
+  ACCOUNT_DISABLED: {
+    status: 403,
+    errorClass: "authorization",
+    message: "This account is disabled.",
+  },
   NOT_FOUND: {
     status: 404,
     errorClass: "not_found",
