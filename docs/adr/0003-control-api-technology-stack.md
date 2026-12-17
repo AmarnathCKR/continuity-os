@@ -1,6 +1,6 @@
 # ADR-0003: Control API technology stack
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Decision owners: Repository owner
 - Related issue/PR: Milestone 1, [task 01](../planning/milestone-1-control-plane.md)

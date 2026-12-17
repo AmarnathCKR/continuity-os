@@ -1,7 +1,7 @@
 # Architecture overview
 
 The target architecture is in section 6 of the
-[specification](../../PROJECT_SPEC.md). This page describes what exists now. The proposed Milestone 1
+[specification](../../PROJECT_SPEC.md). This page describes what exists now. The planned Milestone 1
 design is in [control plane architecture](control-plane.md).
 
 ```mermaid
