@@ -1,0 +1,34 @@
+# Roadmap
+
+Scope and exit criteria are in section 25 of the
+[specification](../product/continuityos-project-spec.md).
+
+| Milestone | Outcome | Status |
+|---|---|---|
+| 0 | Engineering foundation | In progress |
+| 1 | Control plane: sign-in, tenants, registry | Next |
+| 2 | Event ingestion | |
+| 3 | Contract engine | |
+| 4 | Incidents and evidence | |
+| 5 | Safe failure experiments | |
+| 6 | Recovery orchestration | |
+| 7 | Local AI investigator | |
+| 8 | Scale and resilience lab | |
+| 9 | Azure preparation, documentation only | |
+
+## Differences from the specification
+
+| Specification | Here | Reason |
+|---|---|---|
+| Keycloak at `keycloak:8080` | `localhost:8081` | Port 8080 is the control API, and the browser cannot resolve `keycloak` |
+| `DATABASE_URL` uses the main PostgreSQL user | Separate application role | The main user is a superuser and bypasses row-level security |
+| Container hostnames in `.env.example` | `localhost` | Services run on the host during development |
+
+## Spec issues to resolve
+
+| Issue | Resolve before |
+|---|---|
+| `maxDuplicatePayments` is defined as "maximum successful captures per order; default 0", but the example invariant allows 1. It should count captures beyond the first. | Milestone 3 |
+| Events put data in `payload`; CloudEvents calls it `data`. Choose compatibility or document the difference. | Milestone 2 |
+| The recovery state machine lets policy skip approval, but approval is mandatory in the first release. | Milestone 6 |
+| MinIO's community images and maintenance status need checking before it is adopted. | Milestone 4 |

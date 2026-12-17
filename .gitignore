@@ -1,0 +1,43 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+bin/
+.next/
+*.tsbuildinfo
+.pnpm-store/
+coverage/
+
+# Test output
+playwright-report/
+test-results/
+
+# Go / Python
+*.test
+*.out
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.log

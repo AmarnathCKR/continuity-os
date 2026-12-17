@@ -1,0 +1,6 @@
+{
+  "editor.formatOnSave": true,
+  "[typescript][typescriptreact][javascript][json][jsonc]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  }
+}

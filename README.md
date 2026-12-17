@@ -1,0 +1,62 @@
+# ContinuityOS
+
+ContinuityOS checks whether critical business workflows stay correct when software fails, and
+verifies that recovery restored a valid business state.
+
+Monitoring can tell you an API is up. ContinuityOS asks whether the customer was charged twice
+after the payment provider timed out. Teams describe those rules as versioned **continuity
+contracts**, which are evaluated against real application events and controlled failure
+experiments.
+
+> **Status: Milestone 0, engineering foundation.** The repository, local infrastructure and
+> guardrails exist. There is no application code yet.
+
+## Quick start
+
+You need Git, Node.js 24+ (with Corepack), Make, and a container runtime with Docker Compose.
+
+```bash
+make setup      # install dependencies, create .env with random local secrets, enable git hooks
+make doctor     # check required tools
+make infra-up   # start PostgreSQL, Redis and Keycloak
+make check      # policy, lint, type and unit checks
+```
+
+| Service | Address | Notes |
+|---|---|---|
+| PostgreSQL | `localhost:5432` | Services connect as `APP_DB_USER`, never as the superuser |
+| Redis | `localhost:6379` | Cache only; not persisted |
+| Keycloak | <http://localhost:8081> | Realm `continuityos`; admin login is in `.env` |
+
+All ports bind to loopback. Run `make help` for every command.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `apps/` | Web console and the sample commerce workload |
+| `services/` | Control API, ingestion, evaluation, recovery, optional AI |
+| `agents/` | SDK and agent that emit events |
+| `packages/` | Shared schemas, types, UI and API client |
+| `infrastructure/` | Compose stack; Kubernetes and Helm later; Azure is design-only |
+| `observability/`, `testing/` | Telemetry configuration and cross-service test suites |
+| `docs/` | Specification, architecture, ADRs, security, operations |
+
+Each directory that is still empty has a README saying what belongs there and which milestone
+adds it.
+
+## Zero-cost policy
+
+Everything runs locally with no paid cloud, API or AI service. No Azure resource may be created.
+`make policy` enforces the parts that can be checked in code. See
+[ADR-0002](docs/adr/0002-zero-cost-and-no-azure-deployment.md).
+
+## Documentation
+
+- [Product and engineering specification](docs/product/continuityos-project-spec.md)
+- [Architecture overview](docs/architecture/system-overview.md)
+- [Roadmap and spec issues to resolve](docs/planning/roadmap.md)
+- [Architecture decisions](docs/adr/README.md)
+- [Threat model](docs/security/threat-model.md)
+- [Local stack troubleshooting](docs/operations/local-stack.md)
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)

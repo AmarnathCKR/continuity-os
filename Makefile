@@ -1,0 +1,56 @@
+.DEFAULT_GOAL := help
+PNPM := corepack pnpm
+COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml --profile core
+
+.PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
+	lint format typecheck test policy security check
+
+help: ## List commands
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
+
+doctor: ## Check required local tools
+	@node scripts/doctor.ts
+
+setup: ## Install dependencies, create .env, enable git hooks
+	$(PNPM) install --frozen-lockfile
+	@node scripts/create-env.ts
+	@git config --local core.hooksPath .githooks
+
+infra-up: ## Start PostgreSQL, Redis and Keycloak, and wait until healthy
+	$(COMPOSE) up -d --wait
+
+infra-down: ## Stop containers, keep data
+	$(COMPOSE) down
+
+infra-status: ## Show container status
+	$(COMPOSE) ps
+
+infra-logs: ## Follow container logs
+	$(COMPOSE) logs -f --tail=100
+
+infra-reset: ## DESTRUCTIVE: stop containers and delete local data
+	@printf 'This deletes all local ContinuityOS database data. Type "reset" to continue: '; \
+	read answer; [ "$$answer" = "reset" ] || { echo "Cancelled."; exit 1; }
+	$(COMPOSE) down --volumes
+
+lint: ## Lint and check formatting
+	$(PNPM) lint
+
+format: ## Fix formatting and safe lint issues
+	$(PNPM) format
+
+typecheck: ## Type-check TypeScript
+	$(PNPM) typecheck
+
+test: ## Run unit tests
+	$(PNPM) test
+
+policy: ## Check the zero-cost and safety guardrails
+	@node scripts/check-policy.ts
+
+security: ## Scan git history for secrets and audit dependencies
+	@command -v gitleaks >/dev/null || { echo "gitleaks is missing: brew install gitleaks"; exit 1; }
+	gitleaks git --redact --no-banner .
+	$(PNPM) audit
+
+check: policy lint typecheck test ## Run everything that should pass before a push

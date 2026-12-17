@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    "biomejs.biome",
+    "ms-azuretools.vscode-docker",
+    "golang.go",
+    "redhat.vscode-yaml"
+  ]
+}
