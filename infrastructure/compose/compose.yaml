@@ -10,7 +10,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?run make setup}
       POSTGRES_USER: ${POSTGRES_USER:?run make setup}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make setup}
-      APP_DB_USER: ${APP_DB_USER:?run make setup}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?run make setup}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run make setup}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run make setup}
     ports:

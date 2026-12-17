@@ -3,11 +3,11 @@ PNPM := corepack pnpm
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml --profile core
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
-	api openapi openapi-check lint format typecheck test policy hygiene \
-	security check
+	db-bootstrap migrate migrate-down test-integration api openapi \
+	openapi-check lint format typecheck test policy hygiene security check
 
 help: ## List commands
-	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-17s %s\n", $$1, $$2}'
 
 doctor: ## Check required local tools
 	@node scripts/doctor.ts
@@ -33,6 +33,20 @@ infra-reset: ## DESTRUCTIVE: stop containers and delete local data
 	@printf 'This deletes all local ContinuityOS database data. Type "reset" to continue: '; \
 	read answer; [ "$$answer" = "reset" ] || { echo "Cancelled."; exit 1; }
 	$(COMPOSE) down --volumes
+
+db-bootstrap: ## Create or update database roles; keeps data
+	$(COMPOSE) up -d --wait postgres
+	$(COMPOSE) exec -T postgres sh /docker-entrypoint-initdb.d/01-roles.sh
+	$(COMPOSE) exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -f /docker-entrypoint-initdb.d/02-database.sql'
+
+migrate: ## Apply database migrations
+	$(PNPM) --filter @continuityos/control-api migrate
+
+migrate-down: ## Undo the latest database migration
+	$(PNPM) --filter @continuityos/control-api migrate down
+
+test-integration: ## Run database tests; needs PostgreSQL running
+	$(PNPM) --filter @continuityos/control-api test:integration
 
 api: ## Run the control API and restart it on changes
 	$(PNPM) --filter @continuityos/control-api dev

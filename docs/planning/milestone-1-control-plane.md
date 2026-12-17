@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Task 01 is done and task 02 is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 and 02 are done, and task 03 is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -167,7 +167,7 @@ Added by the task that first needs them, with placeholders in `.env.example`:
 
 | Setting | Task |
 |---|---|
-| `MIGRATOR_DB_USER`, `MIGRATOR_DB_PASSWORD`; `DATABASE_MIGRATION_URL` switches to this role | 03 |
+| `MIGRATOR_DB_PASSWORD`; `DATABASE_MIGRATOR_URL` replaces `DATABASE_MIGRATION_URL`; `APP_DB_USER` removed because role names are fixed | 03 |
 | `OIDC_CLIENT_SECRET`, `DEV_USER_PASSWORD` | 04 |
 | `INVITATION_TTL_HOURS` (72) | 07 |
 | `CURSOR_SIGNING_KEY` | 08 |
@@ -186,11 +186,12 @@ No application data exists yet. Until Milestone 1 ships, revert the pull request
   they are identical; idempotency keys last 24 hours; losing `members:manage` revokes a member's
   pending invitations; sessions end after 30 idle minutes or 10 hours.
 
+- Organization slugs are not globally unique (decided before task 03).
+
 ## Unresolved decisions
 
 The proposed answer applies unless the repository owner decides otherwise.
 
 | # | Question | Proposed answer | Needed before |
 |---|---|---|---|
-| U2 | Must organization slugs be globally unique? | No. A conflict would reveal that another organization exists; URLs use IDs | 03 |
 | U7 | Which browsers must support local sign-in? | Chrome; test Firefox and Safari | 10 |

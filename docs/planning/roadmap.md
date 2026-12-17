@@ -21,7 +21,7 @@ Scope and exit criteria are in section 25 of the
 | Specification | Here | Reason |
 |---|---|---|
 | Keycloak at `keycloak:8080` | `localhost:8081` | Port 8080 is the control API, and the browser cannot resolve `keycloak` |
-| `DATABASE_URL` uses the main PostgreSQL user | Separate application role | The main user is a superuser and bypasses row-level security |
+| `DATABASE_URL` uses the main PostgreSQL user | Separate migration and application roles | The main user is a superuser and bypasses row-level security |
 | Container hostnames in `.env.example` | `localhost` | Services run on the host during development |
 | Runbooks in `docs/operations/runbooks/` | `docs/runbooks/` | Matches the documentation map in `CLAUDE.md` |
 

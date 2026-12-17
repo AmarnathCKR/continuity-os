@@ -43,6 +43,8 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export async function buildApp(options: {
   config: Config;
   telemetry: Telemetry;
+  /** Rejects when a dependency is unavailable. */
+  checkReadiness: () => Promise<void>;
   logStream?: { write(line: string): void };
 }): Promise<App> {
   const { config } = options;
@@ -118,9 +120,12 @@ export async function buildApp(options: {
     transform: jsonSchemaTransform,
     transformObject: jsonSchemaTransformObject,
   });
-  await app.register(async (scope) => registerHealthRoutes(scope as App), {
-    prefix: config.CONTROL_API_BASE_PATH,
-  });
+  await app.register(
+    async (scope) => registerHealthRoutes(scope as App, options.checkReadiness),
+    {
+      prefix: config.CONTROL_API_BASE_PATH,
+    },
+  );
   return app;
 }
 

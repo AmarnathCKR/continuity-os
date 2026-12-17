@@ -65,10 +65,14 @@ jobs:
       - name: Policy, lint, type and unit checks
         run: make check
 
+      # In this job, not a separate one, because private repositories pay per started minute.
+      - name: Database integration tests
+        run: make setup db-bootstrap test-integration
+
 # IMPORTANT:
-# - This workflow covers repository hygiene and the root Node.js checks only. Add Go/Python tests and
+# - This workflow covers repository hygiene, the Node.js packages and database integration tests. Add Go/Python tests and
 #   builds as those manifests are created; do not pretend these jobs are a full CI suite.
-# - Keep only standard GitHub-hosted runners. This repository is intended to be public so standard
-#   hosted runner usage remains free according to GitHub's published policy.
+# - Keep only standard GitHub-hosted runners. They are free without limit for public repositories. While
+#   this repository is private, runs use the account's free monthly minutes, so keep jobs few and short.
 # - Never add deployment jobs, cloud credentials, paid services, larger runners, or remote pushes.
 # - Third-party actions must be pinned to a verified full commit SHA, not a moving version tag.

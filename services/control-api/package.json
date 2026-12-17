@@ -8,6 +8,8 @@
     "start": "node src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test \"src/**/*.test.ts\"",
+    "test:integration": "node --test --test-timeout=60000 \"integration/**/*.test.ts\"",
+    "migrate": "node scripts/migrate.ts",
     "openapi": "node scripts/openapi.ts",
     "openapi:check": "node scripts/openapi.ts --check"
   },
@@ -21,7 +23,13 @@
     "@opentelemetry/sdk-trace": "3.1.2",
     "fastify": "5.12.10",
     "fastify-type-provider-zod": "7.0.0",
+    "kysely": "0.29.9",
     "openapi-types": "12.1.3",
+    "pg": "8.23.1",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "node-pg-migrate": "9.0.1"
   }
 }

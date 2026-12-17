@@ -19,6 +19,10 @@ export const TEST_ENV: Readonly<Record<string, string>> = {
   CONTROL_API_PORT: "8080",
   CONTROL_API_BASE_PATH: "/api/v1",
   REQUEST_TIMEOUT_MS: "2000",
+  DATABASE_URL: "postgresql://unused@localhost/unused",
+  DB_POOL_MIN: "0",
+  DB_POOL_MAX: "2",
+  DB_STATEMENT_TIMEOUT_MS: "1000",
 };
 
 export interface MetricPoint {
@@ -31,6 +35,7 @@ export interface MetricPoint {
 export async function createTestApp(
   overrides: Record<string, string> = {},
   addRoutes?: (app: App) => void,
+  checkReadiness: () => Promise<void> = async () => {},
 ) {
   const config: Config = loadConfig({ ...TEST_ENV, ...overrides });
   const spans = new InMemorySpanExporter();
@@ -47,10 +52,27 @@ export async function createTestApp(
   const app = await buildApp({
     config,
     telemetry,
+    checkReadiness,
     logStream: { write: (line) => void lines.push(line) },
   });
   addRoutes?.(app);
   await app.ready();
+
+  const collect = async () => {
+    metrics.reset();
+    await reader.forceFlush();
+    return metrics
+      .getMetrics()
+      .flatMap((resource) => resource.scopeMetrics)
+      .flatMap((scope) => scope.metrics)
+      .flatMap((metric) =>
+        metric.dataPoints.map((point) => ({
+          name: metric.descriptor.name,
+          attributes: { ...point.attributes } as Record<string, unknown>,
+          value: point.value as unknown,
+        })),
+      );
+  };
 
   return {
     app,
@@ -58,20 +80,23 @@ export async function createTestApp(
     rawLogs: () => lines.join(""),
     logs: () =>
       lines.map((line) => JSON.parse(line) as Record<string, unknown>),
+    telemetry,
     async durations(): Promise<MetricPoint[]> {
-      metrics.reset();
-      await reader.forceFlush();
-      return metrics
-        .getMetrics()
-        .flatMap((resource) => resource.scopeMetrics)
-        .flatMap((scope) => scope.metrics)
-        .flatMap((metric) =>
-          metric.dataPoints.map((point) => ({
-            name: metric.descriptor.name,
-            attributes: { ...point.attributes },
-            count: (point.value as { count: number }).count,
-          })),
-        );
+      return (await collect())
+        .filter(({ name }) => name === "http.server.request.duration")
+        .map(({ value, ...point }) => ({
+          ...point,
+          count: (value as { count: number }).count,
+        }));
+    },
+    /** Gauge and counter values, keyed by name and connection state. */
+    async metricValues(): Promise<Record<string, unknown>> {
+      return Object.fromEntries(
+        (await collect()).map(({ name, attributes, value }) => {
+          const state = attributes["db.client.connection.state"];
+          return [state ? `${name}/${state}` : name, value];
+        }),
+      );
     },
     async close() {
       await app.close();
