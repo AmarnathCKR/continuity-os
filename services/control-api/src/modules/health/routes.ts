@@ -4,7 +4,10 @@ import { errorEnvelope } from "../../errors.ts";
 
 const healthResponse = z.object({ status: z.literal("ok") });
 
-export function registerHealthRoutes(app: App): void {
+export function registerHealthRoutes(
+  app: App,
+  checkReadiness: () => Promise<void>,
+): void {
   const response = { 200: healthResponse, default: errorEnvelope };
 
   app.get(
@@ -30,6 +33,9 @@ export function registerHealthRoutes(app: App): void {
         response,
       },
     },
-    async () => ({ status: "ok" as const }),
+    async () => {
+      await checkReadiness();
+      return { status: "ok" as const };
+    },
   );
 }

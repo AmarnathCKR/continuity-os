@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 const milliseconds = z.coerce.number().int().min(100).max(120_000);
+
+function isPostgresUrl(value: string): boolean {
+  return (
+    URL.canParse(value) && /^postgres(?:ql)?:$/.test(new URL(value).protocol)
+  );
+}
+
 const exporter = z.enum(["none", "console"]);
 
 const configSchema = z.object({
@@ -19,6 +26,10 @@ const configSchema = z.object({
   CONTROL_API_PORT: z.coerce.number().int().min(1).max(65_535),
   CONTROL_API_BASE_PATH: z.string().regex(/^(?:\/[a-z0-9-]+)+$/),
   REQUEST_TIMEOUT_MS: milliseconds,
+  DATABASE_URL: z.string().refine(isPostgresUrl),
+  DB_POOL_MIN: z.coerce.number().int().min(0).max(100),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100),
+  DB_STATEMENT_TIMEOUT_MS: milliseconds,
   OTEL_TRACES_EXPORTER: exporter.default("none"),
   OTEL_METRICS_EXPORTER: exporter.default("none"),
 });

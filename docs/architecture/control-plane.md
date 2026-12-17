@@ -1,6 +1,8 @@
-# Control plane architecture (planned)
+# Control plane architecture (target)
 
-**Nothing on this page is built yet.** It describes the Milestone 1 target in
+**Partly built.** The API skeleton, database roles and tenant isolation exist. Sign-in, the console and
+all tenant routes do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
+describes the Milestone 1 target in
 [ADR-0003](../adr/0003-control-api-technology-stack.md),
 [ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md) and
 [ADR-0005](../adr/0005-authentication-and-browser-sessions.md), all accepted.
@@ -47,7 +49,9 @@ flowchart LR
 | 11.2 | `GET /organizations` | `GET /me/organizations` | It lists the caller's own organizations |
 | 11.2 | Only creates invitations | Adds list, revoke and accept | Members could not otherwise join |
 | 11.2 | Client sets `expiresAt` | Server sets expiry | Clients cannot extend an invitation |
-| 12.1 | Migration role not defined; `.env.example` uses the superuser | Dedicated migration role | Superusers bypass RLS |
+| 12.1 | Migration role not defined | Dedicated migration role | Superusers bypass RLS |
+| 12.1 | `slug` on `organizations`, uniqueness not stated | Not unique | A conflict would reveal that another organization exists |
+| 19 | One database URL and user | Separate URLs and fixed role names for migrations and services | Migrations must grant access to a known role |
 | 12.1 | RLS enabled | RLS enabled and forced | Table owners otherwise bypass it |
 | 12.1 | `users` identified by OIDC subject | Issuer plus subject | Subjects are unique only within an issuer |
 | 12.1 | No `status` on `systems`, no `tags` on `services` | Both added | The API in section 11.2 uses them |

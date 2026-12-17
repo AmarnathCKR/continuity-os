@@ -24,6 +24,10 @@ test("every missing setting is reported at once", () => {
         "CONTROL_API_BASE_PATH",
         "CONTROL_API_HOST",
         "CONTROL_API_PORT",
+        "DATABASE_URL",
+        "DB_POOL_MAX",
+        "DB_POOL_MIN",
+        "DB_STATEMENT_TIMEOUT_MS",
         "LOG_LEVEL",
         "REQUEST_TIMEOUT_MS",
       ]);
@@ -39,6 +43,8 @@ for (const [setting, value] of [
   ["CONTROL_API_BASE_PATH", "/api/v1/"],
   ["REQUEST_TIMEOUT_MS", "0"],
   ["OTEL_TRACES_EXPORTER", "otlp"],
+  ["DATABASE_URL", "not a url"],
+  ["DATABASE_URL", "http://localhost/db"],
 ] as const) {
   test(`${setting}="${value}" is rejected`, () => {
     assert.throws(() => loadConfig({ ...TEST_ENV, [setting]: value }), {
@@ -49,7 +55,7 @@ for (const [setting, value] of [
 
 test("no credential is among the settings the process receives", () => {
   for (const key of CONFIG_KEYS) {
-    assert.doesNotMatch(key, /PASSWORD|SECRET|POSTGRES|MIGRATION|KEYCLOAK/);
+    assert.doesNotMatch(key, /PASSWORD|SECRET|POSTGRES|MIGRAT|KEYCLOAK/);
   }
 });
 
@@ -67,6 +73,6 @@ test("invalid configuration stops startup without printing values", () => {
   });
   const output = result.stdout + result.stderr;
   assert.equal(result.status, 1);
-  assert.match(output, /settings: CONTROL_API_PORT, LOG_LEVEL/);
+  assert.match(output, /settings: CONTROL_API_PORT, DATABASE_URL, LOG_LEVEL/);
   assert.ok(!output.includes(SECRET));
 });

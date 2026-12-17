@@ -1,13 +1,26 @@
 #!/bin/sh
-# Runs once, when the postgres volume is first created.
+# Creates the database roles (ADR-0004). PostgreSQL runs this when the volume is first created, and
+# `make db-bootstrap` runs it again. It must stay safe to repeat and must never delete data.
 set -eu
 
-# Superusers bypass row-level security, so the application gets its own
-# unprivileged role. Migrations run as POSTGRES_USER and grant it access.
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-  -v app_user="$APP_DB_USER" -v app_pw="$APP_DB_PASSWORD" \
+psql -v ON_ERROR_STOP=1 --quiet --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+  -v migrator_pw="$MIGRATOR_DB_PASSWORD" -v app_pw="$APP_DB_PASSWORD" \
   -v kc_pw="$KEYCLOAK_DB_PASSWORD" <<'SQL'
-CREATE ROLE :"app_user" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'app_pw';
-CREATE ROLE keycloak LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'kc_pw';
-CREATE DATABASE keycloak OWNER keycloak;
+SELECT format('CREATE ROLE %I', name)
+FROM unnest(ARRAY['continuityos_migrator', 'continuityos_app', 'keycloak']) AS name
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = name)
+\gexec
+
+ALTER ROLE continuityos_migrator LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION
+  PASSWORD :'migrator_pw';
+ALTER ROLE continuityos_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION
+  PASSWORD :'app_pw';
+ALTER ROLE keycloak LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION
+  PASSWORD :'kc_pw';
+
+SELECT 'CREATE DATABASE keycloak OWNER keycloak'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'keycloak')
+\gexec
+
+REVOKE ALL ON DATABASE keycloak FROM PUBLIC;
 SQL

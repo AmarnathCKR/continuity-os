@@ -9,7 +9,7 @@ contracts**, which are evaluated against real application events and controlled 
 experiments.
 
 > **Status: Milestone 1, control plane, in progress.** The local infrastructure and the skeleton of
-> the control API exist. Sign-in, organizations and the console are not built yet.
+> the control API exist, with tenant isolation in the database. Sign-in, organizations and the console are not built yet.
 
 ## Quick start
 
@@ -19,13 +19,17 @@ You need Git, Node.js 24+ (with Corepack), Make, and a container runtime with Do
 make setup      # install dependencies, create .env with random local secrets, enable git hooks
 make doctor     # check required tools
 make infra-up   # start PostgreSQL, Redis and Keycloak
+make migrate    # create the database tables
 make check      # hygiene, policy, lint, type, unit and API document checks
 make api        # run the control API on http://127.0.0.1:8080
 ```
 
+Run `make test-integration` for the database tests. Already have an older local setup? Run
+`make setup db-bootstrap migrate` once. It keeps your data.
+
 | Service | Address | Notes |
 |---|---|---|
-| PostgreSQL | `localhost:5432` | Services connect as `APP_DB_USER`, never as the superuser |
+| PostgreSQL | `localhost:5432` | Services connect as `continuityos_app`, never as the superuser |
 | Redis | `localhost:6379` | Cache only; not persisted |
 | Keycloak | <http://localhost:8081> | Realm `continuityos`; admin login is in `.env` |
 

@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { trace } from "@opentelemetry/api";
 import { z } from "zod";
 import type { App } from "./app.ts";
-import { type ErrorEnvelope, errorEnvelope } from "./errors.ts";
+import { AppError, type ErrorEnvelope, errorEnvelope } from "./errors.ts";
 import { createTestApp } from "./testing.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -83,6 +83,22 @@ test("health checks succeed and carry a request ID", async (t) => {
     assert.deepEqual(response.json(), { status: "ok" });
     assert.match(String(response.headers["x-request-id"]), UUID);
   }
+});
+
+test("readiness fails when a dependency is unavailable", async (t) => {
+  const { app, close } = await createTestApp({}, undefined, async () => {
+    throw new AppError("SERVICE_UNAVAILABLE");
+  });
+  t.after(close);
+  const ready = await app.inject("/api/v1/health/ready");
+  assert.equal(ready.statusCode, 503);
+  assertEnvelope(
+    ready.body,
+    "SERVICE_UNAVAILABLE",
+    ready.headers["x-request-id"],
+  );
+  // Liveness must not depend on others, or an outage would restart a healthy process.
+  assert.equal((await app.inject("/api/v1/health/live")).statusCode, 200);
 });
 
 test("a client request ID is kept only when it is a UUID", async (t) => {

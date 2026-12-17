@@ -14,9 +14,17 @@ const config = loadConfig({
   CONTROL_API_PORT: "8080",
   CONTROL_API_BASE_PATH: "/api/v1",
   REQUEST_TIMEOUT_MS: "10000",
+  DATABASE_URL: "postgresql://unused@localhost/unused",
+  DB_POOL_MIN: "0",
+  DB_POOL_MAX: "1",
+  DB_STATEMENT_TIMEOUT_MS: "1000",
 });
 const telemetry = createTelemetry(config);
-const app = await buildApp({ config, telemetry });
+const app = await buildApp({
+  config,
+  telemetry,
+  checkReadiness: async () => {},
+});
 await app.ready();
 const document = `${JSON.stringify(app.swagger(), null, 2)}\n`;
 await app.close();

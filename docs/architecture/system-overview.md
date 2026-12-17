@@ -13,12 +13,15 @@ flowchart LR
 ```
 
 - **PostgreSQL** holds two databases: `continuityos` and `keycloak`, each with its own role.
-- **Application role:** services use `continuityos_app`, which cannot bypass row-level security.
-  Migrations use the superuser and grant that role the access it needs.
+- **Database roles:** services use `continuityos_app`, which cannot bypass row-level security.
+  Migrations use `continuityos_migrator`, which owns the tables. The superuser only creates roles and
+  databases.
+- **Tenant isolation:** organization data is in the `continuityos` schema with forced row-level
+  security. Queries return nothing unless the transaction sets its tenant.
 - **Token issuer:** Keycloak always issues tokens as `http://localhost:8081/realms/continuityos`,
   so the browser and the API see the same issuer.
 
 - **Control API:** a skeleton with health checks, the standard error format, logs, traces and metrics.
-  It does not use the database or Keycloak yet.
+  Its readiness check uses the database. No route reads tenant data yet, and Keycloak is not used.
 
 Application services run on the host during development and connect through `localhost`.

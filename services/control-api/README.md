@@ -4,7 +4,7 @@ Node.js and TypeScript API for tenants, the registry and, later, contracts, poli
 Design: [ADR-0003](../../docs/adr/0003-control-api-technology-stack.md) and
 [control plane architecture](../../docs/architecture/control-plane.md).
 
-_Status: skeleton. Only health checks exist. It has no database, sign-in or tenant data yet._
+_Status: health checks and the tenant-isolated database layer exist. No sign-in or tenant routes yet._
 
 ## Commands
 
@@ -13,6 +13,8 @@ Run from the repository root.
 | Command | Purpose |
 |---|---|
 | `make api` | Run on <http://127.0.0.1:8080> and restart on changes |
+| `make migrate`, `make migrate-down` | Apply all migrations, or undo the latest |
+| `make test-integration` | Database tests; needs `make infra-up` or `make db-bootstrap` first |
 | `make openapi` | Regenerate [openapi.json](../../docs/api/openapi.json) after changing a route |
 | `make check` | All checks, including a stale `openapi.json` |
 
@@ -26,6 +28,10 @@ Run from the repository root.
 | `src/errors.ts` | Error codes and the response envelope |
 | `src/logging.ts` | Log format and the allowlist of fields |
 | `src/telemetry.ts`, `src/http-telemetry.ts` | Traces, metrics and one log line per request |
+| `src/database.ts` | Connection pool and the only access to tenant data |
+| `src/database-schema.ts` | Table types; keep in step with `migrations/` |
+| `migrations/` | SQL migrations, each with a `Down Migration` section |
+| `integration/` | Database tests, run as the runtime role |
 | `src/modules/` | One directory per feature |
 
 ## Rules for new code
@@ -39,6 +45,12 @@ Run from the repository root.
   the allowlist cannot filter it.
 - **Settings:** add them to `config.ts` and `.env.example`. `make api` passes on only declared settings,
   which keeps database administrator credentials out of this process.
+
+- **Queries:** use `withTenant` or `withUser`. Filter by `tenant_id` as well, and check membership inside
+  the transaction. Setting a tenant is not proof of access.
+- **Tables:** every table needs `tenant_id`, enabled and forced row-level security, a tenant policy,
+  keys that include `tenant_id`, and only the grants it needs. `integration/isolation-catalog.ts`
+  enforces this.
 
 Set `OTEL_TRACES_EXPORTER=console` or `OTEL_METRICS_EXPORTER=console` in `.env` to print telemetry.
 
