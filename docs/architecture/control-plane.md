@@ -1,9 +1,9 @@
-# Control plane architecture (proposed)
+# Control plane architecture (planned)
 
 **Nothing on this page is built yet.** It describes the Milestone 1 target in
 [ADR-0003](../adr/0003-control-api-technology-stack.md),
 [ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md) and
-[ADR-0005](../adr/0005-authentication-and-browser-sessions.md), all awaiting review.
+[ADR-0005](../adr/0005-authentication-and-browser-sessions.md), all accepted.
 
 ```mermaid
 flowchart LR
@@ -39,9 +39,9 @@ flowchart LR
 
 ## Differences from the specification
 
-`PROJECT_SPEC.md` is unchanged. If the ADRs are accepted, these take precedence over it.
+`PROJECT_SPEC.md` is unchanged. Where they differ, the accepted ADRs take precedence over it.
 
-| Spec section | Specification | Proposed | Reason |
+| Spec section | Specification | Decision | Reason |
 |---|---|---|---|
 | 11.2 | `/projects/{projectId}` and similar, with the organization as a parameter | `/organizations/{org}/projects/{projectId}` | Tenant is explicit before any lookup |
 | 11.2 | `GET /organizations` | `GET /me/organizations` | It lists the caller's own organizations |

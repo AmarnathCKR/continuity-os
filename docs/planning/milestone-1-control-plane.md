@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: task 01 is ready for review. **Task 02 must not start until the gate below is met.**
+Status: the gate below was met on 2026-12-17. Task 02 is next, once task 01 is merged.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -19,12 +19,12 @@ Covers IAM-001 to IAM-004 and REG-001 to REG-003. Design and
 
 ## Gate before application code
 
-- [ ] ADR-0003, ADR-0004 and ADR-0005 reviewed and accepted by the repository owner
-- [ ] [Control plane architecture](../architecture/control-plane.md) approved
-- [ ] [Permission matrix](../adr/0004-tenant-isolation-and-api-routing.md#4-permissions) approved
-- [ ] [Database security model](../adr/0004-tenant-isolation-and-api-routing.md#1-database-roles) approved
-- [ ] Acceptance criteria below approved
-- [ ] Local-only, zero-cost development confirmed
+- [x] ADR-0003, ADR-0004 and ADR-0005 reviewed and accepted by the repository owner
+- [x] [Control plane architecture](../architecture/control-plane.md) approved
+- [x] [Permission matrix](../adr/0004-tenant-isolation-and-api-routing.md#4-permissions) approved
+- [x] [Database security model](../adr/0004-tenant-isolation-and-api-routing.md#1-database-roles) approved
+- [x] Acceptance criteria below approved
+- [x] Local-only, zero-cost development confirmed
 
 ## Tasks
 
@@ -48,7 +48,7 @@ Each task is one branch and one pull request. Every task must also pass `make ch
 ### 01. Architecture decisions
 
 - The three ADRs cover every decision and correction from the architecture review.
-- All are Proposed until the repository owner accepts them.
+- The repository owner has accepted all three.
 
 ### 02. API skeleton and telemetry foundation
 
@@ -179,16 +179,18 @@ Added by the task that first needs them, with placeholders in `.env.example`:
 No application data exists yet. Until Milestone 1 ships, revert the pull request and run the migration's
 `down`. Later migrations must be compatible with the previous API version.
 
+## Decisions made at the gate
+
+- The API prefix is `/api/v1`, as in the specification and `.env.example`.
+- Accepting the ADRs also settled these: operator, engineer and viewer are offered with a notice that
+  they are identical; idempotency keys last 24 hours; losing `members:manage` revokes a member's
+  pending invitations; sessions end after 30 idle minutes or 10 hours.
+
 ## Unresolved decisions
 
-The documents use the proposed answer until the repository owner decides.
+The proposed answer applies unless the repository owner decides otherwise.
 
 | # | Question | Proposed answer | Needed before |
 |---|---|---|---|
-| U1 | API prefix: `/api/v1` (specification) or `/v1` (review)? | `/api/v1`, already in `.env.example` | 02 |
 | U2 | Must organization slugs be globally unique? | No. A conflict would reveal that another organization exists; URLs use IDs | 03 |
-| U3 | Offer operator, engineer and viewer while they are identical? | Yes, with a clear notice | 05 |
-| U4 | Is 24 hours right for idempotency keys? | Yes, configurable | 06 |
-| U5 | Revoke a member's pending invitations when they lose that permission? | Yes | 07 |
-| U6 | Are 30-minute idle and 10-hour absolute sessions acceptable? | Yes, matching the realm | 10 |
 | U7 | Which browsers must support local sign-in? | Chrome; test Firefox and Safari | 10 |
