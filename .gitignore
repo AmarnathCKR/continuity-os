@@ -6,6 +6,10 @@
 *.key
 *.pfx
 
+# Personal Claude Code settings
+.claude/settings.local.json
+.claude/CLAUDE.local.md
+
 # Dependencies and build output
 node_modules/
 dist/

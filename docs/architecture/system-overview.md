@@ -1,7 +1,7 @@
 # Architecture overview
 
 The target architecture is in section 6 of the
-[specification](../product/continuityos-project-spec.md). This page describes what exists now.
+[specification](../../PROJECT_SPEC.md). This page describes what exists now.
 
 ```mermaid
 flowchart LR

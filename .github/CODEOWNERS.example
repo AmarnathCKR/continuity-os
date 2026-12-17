@@ -1,0 +1,17 @@
+# Copy this file to .github/CODEOWNERS after creating the corresponding GitHub users/teams.
+# Replace every example team below with a real GitHub username or organization team.
+# Code owners must have write access to the repository.
+
+# Default reviewer (replace with a real account/team):
+# * @continuity-os/maintainers
+
+# Sensitive areas should have explicit ownership once teams exist:
+# /services/control-plane/ @continuity-os/backend
+# /services/ingestion-gateway/ @continuity-os/platform
+# /services/contract-engine/ @continuity-os/platform
+# /services/ai-investigator/ @continuity-os/ai
+# /apps/console/ @continuity-os/frontend
+# /infrastructure/ @continuity-os/platform
+# /docs/security/ @continuity-os/security
+# /.github/ @continuity-os/maintainers
+# /PROJECT_SPEC.md @continuity-os/maintainers

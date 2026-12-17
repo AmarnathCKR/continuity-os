@@ -3,7 +3,7 @@ PNPM := corepack pnpm
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml --profile core
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
-	lint format typecheck test policy security check
+	lint format typecheck test policy hygiene security check
 
 help: ## List commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -48,9 +48,13 @@ test: ## Run unit tests
 policy: ## Check the zero-cost and safety guardrails
 	@node scripts/check-policy.ts
 
+hygiene: ## Check tracked files for secrets, invalid JSON and whitespace errors
+	@python3 scripts/ci/validate_repo.py
+	@git diff --check HEAD
+
 security: ## Scan git history for secrets and audit dependencies
 	@command -v gitleaks >/dev/null || { echo "gitleaks is missing: brew install gitleaks"; exit 1; }
 	gitleaks git --redact --no-banner .
 	$(PNPM) audit
 
-check: policy lint typecheck test ## Run everything that should pass before a push
+check: hygiene policy lint typecheck test ## Run everything that should pass before a push

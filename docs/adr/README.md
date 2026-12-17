@@ -1,5 +1,8 @@
 # Architecture decision records
 
+Copy [`0000-template.md`](0000-template.md) to the next number, or run `/write-adr`. Use `Proposed`
+until the decision is approved. Accepted ADRs are not rewritten; a new one supersedes them.
+
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](0001-monorepo-and-language-boundaries.md) | Monorepo and language boundaries | Accepted |
