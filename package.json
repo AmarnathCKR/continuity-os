@@ -9,8 +9,8 @@
   "scripts": {
     "lint": "biome check .",
     "format": "biome check --write .",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test \"scripts/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json && corepack pnpm -r --if-present typecheck",
+    "test": "node --test \"scripts/**/*.test.ts\" && corepack pnpm -r --if-present test",
     "policy": "node scripts/check-policy.ts",
     "doctor": "node scripts/doctor.ts"
   },

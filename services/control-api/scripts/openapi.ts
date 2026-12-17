@@ -1,0 +1,41 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { buildApp } from "../src/app.ts";
+import { loadConfig } from "../src/config.ts";
+import { createTelemetry } from "../src/telemetry.ts";
+
+const FILE = new URL("../../../docs/api/openapi.json", import.meta.url);
+
+// Fixed settings, so that the document does not depend on the local environment.
+const config = loadConfig({
+  APP_ENV: "test",
+  APP_VERSION: "0.0.0",
+  LOG_LEVEL: "silent",
+  CONTROL_API_HOST: "127.0.0.1",
+  CONTROL_API_PORT: "8080",
+  CONTROL_API_BASE_PATH: "/api/v1",
+  REQUEST_TIMEOUT_MS: "10000",
+});
+const telemetry = createTelemetry(config);
+const app = await buildApp({ config, telemetry });
+await app.ready();
+const document = `${JSON.stringify(app.swagger(), null, 2)}\n`;
+await app.close();
+await telemetry.shutdown();
+
+if (!process.argv.includes("--check")) {
+  writeFileSync(FILE, document);
+  console.log("Wrote docs/api/openapi.json");
+} else if (read() !== document) {
+  console.error("docs/api/openapi.json is out of date. Run `make openapi`.");
+  process.exitCode = 1;
+} else {
+  console.log("docs/api/openapi.json is up to date.");
+}
+
+function read(): string {
+  try {
+    return readFileSync(FILE, "utf8");
+  } catch {
+    return "";
+  }
+}

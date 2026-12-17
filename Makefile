@@ -3,7 +3,8 @@ PNPM := corepack pnpm
 COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml --profile core
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
-	lint format typecheck test policy hygiene security check
+	api openapi openapi-check lint format typecheck test policy hygiene \
+	security check
 
 help: ## List commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -33,6 +34,15 @@ infra-reset: ## DESTRUCTIVE: stop containers and delete local data
 	read answer; [ "$$answer" = "reset" ] || { echo "Cancelled."; exit 1; }
 	$(COMPOSE) down --volumes
 
+api: ## Run the control API and restart it on changes
+	$(PNPM) --filter @continuityos/control-api dev
+
+openapi: ## Regenerate docs/api/openapi.json from the control API
+	$(PNPM) --filter @continuityos/control-api openapi
+
+openapi-check: ## Fail if docs/api/openapi.json is out of date
+	$(PNPM) --filter @continuityos/control-api openapi:check
+
 lint: ## Lint and check formatting
 	$(PNPM) lint
 
@@ -57,4 +67,4 @@ security: ## Scan git history for secrets and audit dependencies
 	gitleaks git --redact --no-banner .
 	$(PNPM) audit
 
-check: hygiene policy lint typecheck test ## Run everything that should pass before a push
+check: hygiene policy lint typecheck test openapi-check ## Run everything that should pass before a push
