@@ -8,8 +8,8 @@ after the payment provider timed out. Teams describe those rules as versioned **
 contracts**, which are evaluated against real application events and controlled failure
 experiments.
 
-> **Status: Milestone 0, engineering foundation.** The repository, local infrastructure and
-> guardrails exist. There is no application code yet.
+> **Status: Milestone 1, control plane, in progress.** The local infrastructure and the skeleton of
+> the control API exist. Sign-in, organizations and the console are not built yet.
 
 ## Quick start
 
@@ -19,7 +19,8 @@ You need Git, Node.js 24+ (with Corepack), Make, and a container runtime with Do
 make setup      # install dependencies, create .env with random local secrets, enable git hooks
 make doctor     # check required tools
 make infra-up   # start PostgreSQL, Redis and Keycloak
-make check      # hygiene, policy, lint, type and unit checks
+make check      # hygiene, policy, lint, type, unit and API document checks
+make api        # run the control API on http://127.0.0.1:8080
 ```
 
 | Service | Address | Notes |

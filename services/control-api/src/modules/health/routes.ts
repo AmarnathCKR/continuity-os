@@ -1,0 +1,35 @@
+import { z } from "zod";
+import type { App } from "../../app.ts";
+import { errorEnvelope } from "../../errors.ts";
+
+const healthResponse = z.object({ status: z.literal("ok") });
+
+export function registerHealthRoutes(app: App): void {
+  const response = { 200: healthResponse, default: errorEnvelope };
+
+  app.get(
+    "/health/live",
+    {
+      schema: {
+        operationId: "getLiveness",
+        tags: ["health"],
+        summary: "The process is running",
+        response,
+      },
+    },
+    async () => ({ status: "ok" as const }),
+  );
+
+  app.get(
+    "/health/ready",
+    {
+      schema: {
+        operationId: "getReadiness",
+        tags: ["health"],
+        summary: "The service can accept requests",
+        response,
+      },
+    },
+    async () => ({ status: "ok" as const }),
+  );
+}

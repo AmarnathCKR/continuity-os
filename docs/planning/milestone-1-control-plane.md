@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Task 02 is next, once task 01 is merged.
+Status: the gate below was met on 2026-12-17. Task 01 is done and task 02 is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -59,7 +59,7 @@ Areas: `services/control-api`, root scripts and TypeScript configuration.
 - Request duration and trace context are confirmed with an in-memory exporter. Nothing is exported by default.
 - Logs never contain known test secrets.
 - `openapi.json` is generated, and a stale file fails `make check`.
-- Risk: OpenTelemetry package versions currently disagree. Confirm a compatible set first.
+- Resolved risk: OpenTelemetry 3.x replaces `sdk-trace-node` with `sdk-trace`, so one 3.1.2 set works together.
 
 ### 03. Database roles, migrations and tenant isolation
 

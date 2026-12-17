@@ -1,0 +1,159 @@
+import { randomUUID } from "node:crypto";
+import {
+  type IncomingMessage,
+  type ServerResponse,
+  STATUS_CODES,
+} from "node:http";
+import type { Socket } from "node:net";
+import swagger from "@fastify/swagger";
+import Fastify, {
+  type FastifyBaseLogger,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+  type RawServerDefault,
+} from "fastify";
+import {
+  jsonSchemaTransform,
+  jsonSchemaTransformObject,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from "fastify-type-provider-zod";
+import type { Config } from "./config.ts";
+import { AppError, toAppError } from "./errors.ts";
+import { HttpTelemetry } from "./http-telemetry.ts";
+import { createLoggerOptions, SafeLogController } from "./logging.ts";
+import { registerHealthRoutes } from "./modules/health/routes.ts";
+import type { Telemetry } from "./telemetry.ts";
+
+export type App = FastifyInstance<
+  RawServerDefault,
+  IncomingMessage,
+  ServerResponse,
+  FastifyBaseLogger,
+  ZodTypeProvider
+>;
+
+const MAX_BODY_BYTES = 64 * 1024;
+const REQUEST_ID_HEADER = "x-request-id";
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Returns an app that is not yet listening, so that callers can add routes first. */
+export async function buildApp(options: {
+  config: Config;
+  telemetry: Telemetry;
+  logStream?: { write(line: string): void };
+}): Promise<App> {
+  const { config } = options;
+  const http = new HttpTelemetry(options.telemetry);
+  let closing = false;
+
+  const sendError = (
+    error: unknown,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ) => {
+    const appError = toAppError(error);
+    http.recordError(request, appError);
+    return reply
+      .code(appError.status)
+      .header(REQUEST_ID_HEADER, request.id)
+      .send(appError.toEnvelope(request.id));
+  };
+
+  const app: App = Fastify({
+    logger: createLoggerOptions(config, options.logStream),
+    logController: new SafeLogController(),
+    bodyLimit: MAX_BODY_BYTES,
+    requestTimeout: config.REQUEST_TIMEOUT_MS,
+    handlerTimeout: config.REQUEST_TIMEOUT_MS,
+    // Fastify's own shutdown response does not use the standard envelope. See onRequest below.
+    return503OnClosing: false,
+    requestIdHeader: false,
+    genReqId(request) {
+      const supplied = request.headers[REQUEST_ID_HEADER];
+      return typeof supplied === "string" && UUID.test(supplied)
+        ? supplied.toLowerCase()
+        : randomUUID();
+    },
+    // Runs for unreadable URLs, which never reach the request hooks.
+    frameworkErrors(error, request, reply) {
+      const rawRequest = request as unknown as FastifyRequest;
+      http.start(rawRequest);
+      reply.raw.once("finish", () =>
+        http.finish(rawRequest, reply.raw.statusCode),
+      );
+      sendError(error, rawRequest, reply as unknown as FastifyReply);
+    },
+    clientErrorHandler(error, socket) {
+      sendConnectionError(error, socket, app.log);
+    },
+  }).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  http.register(app as unknown as FastifyInstance);
+  app.addHook("onRequest", async (request, reply) => {
+    reply.header(REQUEST_ID_HEADER, request.id);
+    if (closing) throw new AppError("SERVICE_UNAVAILABLE");
+  });
+  app.addHook("preClose", async () => {
+    closing = true;
+  });
+
+  app.setErrorHandler((error, request, reply) =>
+    sendError(error, request, reply),
+  );
+  app.setNotFoundHandler((request, reply) =>
+    sendError(new AppError("NOT_FOUND"), request, reply),
+  );
+
+  await app.register(swagger, {
+    openapi: {
+      openapi: "3.1.0",
+      info: { title: "ContinuityOS Control API", version: "1" },
+    },
+    transform: jsonSchemaTransform,
+    transformObject: jsonSchemaTransformObject,
+  });
+  await app.register(async (scope) => registerHealthRoutes(scope as App), {
+    prefix: config.CONTROL_API_BASE_PATH,
+  });
+  return app;
+}
+
+/** Answers requests that Node.js could not parse, so no request object exists. */
+function sendConnectionError(
+  error: Error & { code?: string },
+  socket: Socket,
+  log: FastifyBaseLogger,
+): void {
+  if (error.code === "ECONNRESET" || socket.destroyed) return;
+  const recognized = toAppError(error);
+  const appError =
+    recognized.code === "INTERNAL_ERROR"
+      ? new AppError("MALFORMED_REQUEST")
+      : recognized;
+  const requestId = randomUUID();
+  log.info(
+    { error_code: appError.code, error_class: appError.errorClass },
+    "unreadable request",
+  );
+  if (socket.writable) {
+    const body = JSON.stringify(appError.toEnvelope(requestId));
+    socket.write(
+      [
+        `HTTP/1.1 ${appError.status} ${STATUS_CODES[appError.status]}`,
+        "Content-Type: application/json; charset=utf-8",
+        `Content-Length: ${Buffer.byteLength(body)}`,
+        `${REQUEST_ID_HEADER}: ${requestId}`,
+        "Connection: close",
+        "",
+        body,
+      ].join("\r\n"),
+    );
+  }
+  socket.destroySoon();
+}
