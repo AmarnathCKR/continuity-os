@@ -7,13 +7,14 @@ until the decision is approved. Accepted ADRs are not rewritten; a new one super
 |---|---|---|
 | [0001](0001-monorepo-and-language-boundaries.md) | Monorepo and language boundaries | Accepted |
 | [0002](0002-zero-cost-and-no-azure-deployment.md) | Zero cost and no Azure deployment | Accepted |
+| [0003](0003-control-api-technology-stack.md) | Control API technology stack | Proposed |
+| [0004](0004-tenant-isolation-and-api-routing.md) | Tenant isolation, authorization and API routing | Proposed |
+| [0005](0005-authentication-and-browser-sessions.md) | Authentication and browser sessions | Proposed |
 
 ## Decisions still needed
 
 | Decision | Needed before |
 |---|---|
-| Control API framework: NestJS or Fastify | Milestone 1 |
-| Tenant isolation and row-level security | Milestone 1 |
 | Event envelope and broker | Milestone 2 |
 | Outbox/inbox and delivery guarantees | Milestone 2 |
 | Contract expression language | Milestone 3 |
