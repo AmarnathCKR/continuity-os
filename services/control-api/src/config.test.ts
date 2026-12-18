@@ -37,6 +37,7 @@ test("every missing setting is reported at once", () => {
         "OIDC_ISSUER_URL",
         "OIDC_JWKS_URL",
         "REQUEST_TIMEOUT_MS",
+        "TENANT_MAX_REGISTERED_SERVICES",
       ]);
       return true;
     },

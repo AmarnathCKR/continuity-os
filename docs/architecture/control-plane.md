@@ -1,8 +1,8 @@
 # Control plane architecture (target)
 
 **Partly built.** The API skeleton, database roles, tenant isolation, access-token checks and
-organizations, members, invitations, projects and systems exist. Environments, services, the console
-and browser sessions do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
+organizations, members, invitations and the registry exist. The console and browser sessions do
+not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
 describes the Milestone 1 target in
 [ADR-0003](../adr/0003-control-api-technology-stack.md),
 [ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md) and
@@ -62,6 +62,8 @@ flowchart LR
 | 12.1 | `owner` on `systems`, type not stated | Free text, optional | A team or person; members are not referenced, so leaving the organization changes nothing |
 | 11.1 | Lists take `sort` and `order` | `order` only; projects and systems are ordered by creation | There is one sort key so far |
 | 12.1 | No service-to-environment link | `service_environments` table | REG-003 requires it |
+| 12.1 | `metadata` on `services` | Not added | No use is defined yet; `owner` and `tags` cover registration |
+| 12.2 | Environment and service names, uniqueness not stated | Lowercase names, unique within their system | Agents and events will refer to them by name |
 | 12.1 | No invitation or idempotency tables | `invitations`, `idempotency_keys`, `user_idempotency_keys` | Required by the API rules |
 | 12.2 | Idempotency key unique per tenant and operation | Also per user | One member cannot replay another's response |
 | 12.1 | Kinds `local`, `dev`, `test`, `sandbox`, `staging`, `production` | `sandbox`, `development`, `test`, `staging` | Production is out of scope for Milestone 1 |

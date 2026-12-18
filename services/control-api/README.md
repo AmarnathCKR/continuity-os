@@ -4,8 +4,8 @@ Node.js and TypeScript API for tenants, the registry and, later, contracts, poli
 Design: [ADR-0003](../../docs/adr/0003-control-api-technology-stack.md) and
 [control plane architecture](../../docs/architecture/control-plane.md).
 
-_Status: token checks, tenant isolation, organizations, members, invitations, projects, systems, role
-permissions, audit records and idempotent creation exist. Environments and services do not yet._
+_Status: token checks, tenant isolation, organizations, members, invitations, the registry (projects,
+systems, environments and services), role permissions, audit records and idempotent creation exist._
 
 ## Commands
 
@@ -62,6 +62,7 @@ Run from the repository root.
   through `idempotency.run`, inside the authorized transaction and after the membership lock.
 - **Children of archivable records:** lock the parent with `FOR SHARE` and check its status before
   inserting, as `createSystem` does. The foreign key alone lets a child into an archived parent.
+- **Limits:** count under the organization lock (`lockOrganization: true`), as `createService` does.
 - **Unique values:** let the constraint decide and map it with `violatesUnique`. A read beforehand
   races with a parallel request.
 - **New organization routes:** add them to `ROUTES` in `integration/access.test.ts`. The tests fail until

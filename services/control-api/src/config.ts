@@ -49,6 +49,8 @@ const configSchema = z.object({
   CURSOR_SIGNING_KEY: z.string().min(32),
   INVITATION_TTL_HOURS: z.coerce.number().int().min(1).max(720),
   IDEMPOTENCY_KEY_RETENTION_HOURS: z.coerce.number().int().min(1).max(720),
+  // Counted under the organization lock, so parallel requests cannot exceed it (ADR-0004).
+  TENANT_MAX_REGISTERED_SERVICES: z.coerce.number().int().min(1).max(10_000),
   OTEL_TRACES_EXPORTER: exporter.default("none"),
   OTEL_METRICS_EXPORTER: exporter.default("none"),
 });
