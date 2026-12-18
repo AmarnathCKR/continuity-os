@@ -3,11 +3,13 @@ import { z } from "zod";
 import type { App } from "../../app.ts";
 import type { Actor } from "../../audit.ts";
 import { currentUser } from "../../auth/authentication.ts";
+import type { Config } from "../../config.ts";
 import type { TenantDatabase } from "../../database.ts";
 import { errorEnvelope } from "../../errors.ts";
 import { type Idempotency, idempotencyHeaders } from "../../idempotency.ts";
 import type { CursorSigner } from "../../pagination.ts";
 import { name, slug } from "../organizations/routes.ts";
+import { createEnvironment, listEnvironments } from "./environments.ts";
 import { listQuery } from "./listing.ts";
 import {
   createProject,
@@ -15,6 +17,7 @@ import {
   listProjects,
   updateProject,
 } from "./projects.ts";
+import { createService, listServices } from "./services.ts";
 import {
   createSystem,
   getSystem,
@@ -49,6 +52,45 @@ const tags = z
   )
   .max(20)
   .describe("Repeated tags are kept once");
+
+// Production is outside Milestone 1, and the database refuses it too (ADR-0004, section 11).
+const kind = z
+  .enum(["sandbox", "development", "test", "staging"])
+  .describe("`production` is not accepted");
+const regionLabel = z
+  .string()
+  .trim()
+  .min(1)
+  .max(63)
+  .regex(/^\P{Cc}*$/u)
+  .describe("Free text, such as a region or `local`");
+
+const environment = z
+  .object({
+    id: z.uuid(),
+    systemId: z.uuid(),
+    name: z.string(),
+    kind,
+    regionLabel: z.string().nullable(),
+    status,
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .meta({ id: "Environment" });
+
+const service = z
+  .object({
+    id: z.uuid(),
+    systemId: z.uuid(),
+    name: z.string(),
+    owner: z.string().nullable(),
+    tags: z.array(z.string()),
+    environmentIds: z.array(z.uuid()),
+    status,
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  })
+  .meta({ id: "Service" });
 
 const project = z
   .object({
@@ -87,21 +129,28 @@ const actorOf = (request: FastifyRequest): Actor => ({
   requestId: request.id,
 });
 
-/** Projects and systems (ADR-0004, section 7). Archiving is a PATCH of `status`. */
+/**
+ * Projects, systems, environments and services (ADR-0004, section 7). Archiving is a PATCH of
+ * `status`. Environments and services cannot be changed after registration in Milestone 1.
+ */
 export function registerRegistryRoutes(
   app: App,
   {
     database,
     cursors,
     idempotency,
+    config,
   }: {
     database: TenantDatabase;
     cursors: CursorSigner;
     idempotency: Idempotency;
+    config: Config;
   },
 ): void {
   const projects = "/organizations/:organizationId/projects";
   const systems = "/organizations/:organizationId/systems";
+  const environments = "/organizations/:organizationId/environments";
+  const services = "/organizations/:organizationId/services";
 
   app.get(
     projects,
@@ -316,5 +365,131 @@ export function registerRegistryRoutes(
         request.params.systemId,
         request.body,
       ),
+  );
+
+  app.get(
+    environments,
+    {
+      schema: {
+        operationId: "listEnvironments",
+        tags: ["registry"],
+        summary: "Environments of an organization, newest first by default",
+        params: organizationParams,
+        querystring: listQuery.extend({
+          systemId: z.uuid().optional(),
+          projectId: z.uuid().optional(),
+        }),
+        response: { 200: page(environment), default: errorEnvelope },
+      },
+    },
+    (request) =>
+      listEnvironments(
+        database,
+        cursors,
+        currentUser(request).id,
+        request.params.organizationId,
+        request.query,
+      ),
+  );
+
+  app.post(
+    environments,
+    {
+      schema: {
+        operationId: "createEnvironment",
+        tags: ["registry"],
+        summary: "Register an environment of a system",
+        description:
+          "The system must be active. Names are unique within the system.",
+        params: organizationParams,
+        headers: idempotencyHeaders,
+        body: z.strictObject({
+          systemId: z.uuid(),
+          name: slug,
+          kind,
+          regionLabel: regionLabel.optional(),
+        }),
+        response: { 201: environment, default: errorEnvelope },
+      },
+    },
+    async (request, reply) => {
+      const result = await createEnvironment(
+        database,
+        idempotency,
+        actorOf(request),
+        request.params.organizationId,
+        request.body,
+        request.headers["idempotency-key"],
+      );
+      if (result.replayed) reply.header("idempotent-replayed", "true");
+      return reply.code(result.status).send(result.body);
+    },
+  );
+
+  app.get(
+    services,
+    {
+      schema: {
+        operationId: "listServices",
+        tags: ["registry"],
+        summary: "Services of an organization, newest first by default",
+        params: organizationParams,
+        querystring: listQuery.extend({
+          systemId: z.uuid().optional(),
+          environmentId: z.uuid().optional(),
+        }),
+        response: { 200: page(service), default: errorEnvelope },
+      },
+    },
+    (request) =>
+      listServices(
+        database,
+        cursors,
+        currentUser(request).id,
+        request.params.organizationId,
+        request.query,
+      ),
+  );
+
+  app.post(
+    services,
+    {
+      schema: {
+        operationId: "createService",
+        tags: ["registry"],
+        summary: "Register a service of a system",
+        description:
+          "The system must be active, and every environment must belong to it. Names are unique within the system. An organization has at most `TENANT_MAX_REGISTERED_SERVICES` services.",
+        params: organizationParams,
+        headers: idempotencyHeaders,
+        body: z.strictObject({
+          systemId: z.uuid(),
+          name: slug,
+          owner: owner.optional(),
+          tags: tags.optional(),
+          environmentIds: z
+            .array(z.uuid())
+            .max(20)
+            .optional()
+            .describe("Repeated IDs are kept once"),
+        }),
+        response: { 201: service, default: errorEnvelope },
+      },
+    },
+    async (request, reply) => {
+      const result = await createService(
+        database,
+        idempotency,
+        actorOf(request),
+        request.params.organizationId,
+        request.body,
+        {
+          key: request.headers["idempotency-key"],
+          limit: config.TENANT_MAX_REGISTERED_SERVICES,
+        },
+      );
+      if (result.replayed) reply.header("idempotent-replayed", "true");
+      return reply.code(result.status).send(result.body);
+    },
   );
 }

@@ -86,6 +86,37 @@ const ROUTES: Record<string, RouteCase> = {
     body: () => ({ name: "Renamed system" }),
     params: async (id) => ({ systemId: await newSystem(id) }),
   },
+  "GET /organizations/{organizationId}/environments": {
+    permission: "registry:read",
+  },
+  "POST /organizations/{organizationId}/environments": {
+    permission: "registry:write",
+    body: ({ systemId }) => ({
+      systemId,
+      name: `environment-${++sequence}`,
+      kind: "sandbox",
+    }),
+    params: async (id) => ({ systemId: await newSystem(id) }),
+  },
+  "GET /organizations/{organizationId}/services": {
+    permission: "registry:read",
+  },
+  "POST /organizations/{organizationId}/services": {
+    permission: "registry:write",
+    // Both the system and the environment come from the same organization as the call's IDs.
+    body: ({ systemId, environmentId }) => ({
+      systemId,
+      name: `service-${++sequence}`,
+      environmentIds: [environmentId],
+    }),
+    params: async (id) => {
+      const systemId = await newSystem(id);
+      return {
+        systemId,
+        environmentId: await newEnvironment(id, systemId),
+      };
+    },
+  },
 };
 
 const ROLES: Role[] = [
@@ -170,6 +201,18 @@ async function newSystem(organization: string): Promise<string> {
       await newProject(organization),
       `seeded-system-${++sequence}`,
     ],
+  );
+  return row?.id ?? "";
+}
+
+async function newEnvironment(
+  organization: string,
+  systemId: string,
+): Promise<string> {
+  const [row] = await api.sql<{ id: string }>(
+    `INSERT INTO environments (tenant_id, system_id, name, kind)
+     VALUES ($1, $2, $3, 'sandbox') RETURNING id`,
+    [organization, systemId, `seeded-environment-${++sequence}`],
   );
   return row?.id ?? "";
 }
@@ -263,7 +306,10 @@ async function snapshot() {
       (SELECT count(*) FROM audit_events WHERE tenant_id = $1),
       (SELECT json_agg(i ORDER BY i.id) FROM invitations i WHERE tenant_id = $1),
       (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE tenant_id = $1),
-      (SELECT json_agg(s ORDER BY s.id) FROM systems s WHERE tenant_id = $1)
+      (SELECT json_agg(s ORDER BY s.id) FROM systems s WHERE tenant_id = $1),
+      (SELECT json_agg(e ORDER BY e.id) FROM environments e WHERE tenant_id = $1),
+      (SELECT json_agg(v ORDER BY v.id) FROM services v WHERE tenant_id = $1),
+      (SELECT count(*) FROM service_environments WHERE tenant_id = $1)
     ) AS data`,
     [organizationId],
   );

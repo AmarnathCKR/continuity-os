@@ -26,6 +26,7 @@ const config = loadConfig({
   CURSOR_SIGNING_KEY: "unused".padEnd(32, "-"),
   IDEMPOTENCY_KEY_RETENTION_HOURS: "24",
   INVITATION_TTL_HOURS: "72",
+  TENANT_MAX_REGISTERED_SERVICES: "100",
 });
 const telemetry = createTelemetry(config);
 const app = await buildApp({

@@ -10,6 +10,7 @@ Skeleton. Each milestone fills in the rows it affects. "Planned" means no protec
 | Privilege escalation through member roles | Only owners manage owners; at least one active owner | 1 | Active, including under concurrent changes |
 | Stolen or guessed invitation link | 256-bit token stored as a hash, 72-hour expiry, single use, verified email match | 1 | Active in the API. The console must keep the token in the URL fragment (task 11) |
 | Invitation claimed by changing one's email | Keycloak marks a changed email unverified; only verified emails are stored | 1 | Active and tested against Keycloak |
+| One organization exhausts shared capacity | Registered services limited per organization, counted under the organization lock | 1 | Active for services; other limits arrive with their features |
 | Misused database credentials | Separate bootstrap, migration and runtime roles; API startup check | 1 | Active |
 | Token theft from the browser | Tokens kept on the console server ([ADR-0005](../adr/0005-authentication-and-browser-sessions.md)) | 1 | Planned |
 | Session fixation or theft | New session ID at sign-in; `Secure`, `HttpOnly`, `SameSite=Strict` cookie; idle and absolute limits | 1 | Planned |
@@ -22,7 +23,7 @@ Skeleton. Each milestone fills in the rows it affects. "Planned" means no protec
 | Event or action replay | Deduplication and idempotency keys | 2, 6 | Planned |
 | Unsafe contract expression | Typed operators, no code evaluation | 3 | Planned |
 | Evidence tampering or export | Append-only records, checksums, audit | 4 | Planned |
-| Unauthorized experiment target | Environment and service allowlist | 5 | Planned |
+| Unauthorized experiment target | Environment and service allowlist; no production environments | 1, 5 | Partial: the API and database refuse production environments; the allowlist is planned |
 | Unsafe recovery or spoofed approval | Typed actions, single-use human approval | 6 | Planned |
 | Privilege escalation through workers | Per-worker least privilege, explicit tenant context | 2, 6 | Planned |
 | SSRF through integrations | No user-supplied URLs; adapter allowlist | 6 | Planned |

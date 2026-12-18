@@ -32,6 +32,7 @@ export const TEST_ENV: Readonly<Record<string, string>> = {
   CURSOR_SIGNING_KEY: "test".padEnd(32, "-"),
   IDEMPOTENCY_KEY_RETENTION_HOURS: "24",
   INVITATION_TTL_HOURS: "72",
+  TENANT_MAX_REGISTERED_SERVICES: "100",
 };
 
 export interface MetricPoint {

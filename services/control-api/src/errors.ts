@@ -90,6 +90,21 @@ const ERRORS = {
     errorClass: "conflict",
     message: "The project is archived. Restore it before adding to it.",
   },
+  SYSTEM_ARCHIVED: {
+    status: 409,
+    errorClass: "conflict",
+    message: "The system is archived. Restore it before adding to it.",
+  },
+  NAME_TAKEN: {
+    status: 409,
+    errorClass: "conflict",
+    message: "This name is already used in the system.",
+  },
+  SERVICE_LIMIT_REACHED: {
+    status: 409,
+    errorClass: "conflict",
+    message: "The organization has reached its limit of registered services.",
+  },
   IDEMPOTENCY_KEY_REUSED: {
     status: 409,
     errorClass: "conflict",

@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 to 07 are done, and task 08 is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 to 08 are done, and task 09 is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -177,6 +177,7 @@ Added by the task that first needs them, with placeholders in `.env.example`:
 | `INVITATION_TTL_HOURS` (72) | 07 |
 | `CURSOR_SIGNING_KEY` | 05 |
 | `IDEMPOTENCY_KEY_RETENTION_HOURS` (24) | 06 |
+| `TENANT_MAX_REGISTERED_SERVICES` (100), already in `.env.example`, now read by the API | 09 |
 | `SESSION_ENCRYPTION_KEY`, idle and absolute limits | 10 |
 | `CONTROL_API_BASE_URL` replaces `NEXT_PUBLIC_API_BASE_URL`; `CORS_ALLOWED_ORIGINS` removed | 10 |
 

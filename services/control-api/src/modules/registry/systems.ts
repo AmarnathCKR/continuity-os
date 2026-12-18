@@ -61,7 +61,7 @@ const toSystem = (row: SystemRow): System => ({
 });
 
 /** Repeated tags are kept once, in the order first given. */
-const uniqueTags = (tags: readonly string[] | undefined) =>
+export const uniqueTags = (tags: readonly string[] | undefined) =>
   tags === undefined ? undefined : [...new Set(tags)];
 
 /**
@@ -225,19 +225,23 @@ export function updateSystem(
   );
 }
 
-/** Finds a system in this organization. `lock` is for changing it (ADR-0004, section 3). */
+/**
+ * Finds a system in this organization. A system in another organization is not found, like one that
+ * does not exist. `share` is for adding to it; `lock` is for changing it (ADR-0004, section 3).
+ */
 export async function findSystem(
   tx: Tx,
   organizationId: string,
   systemId: string,
-  lock?: "lock",
+  lock?: "share" | "lock",
 ): Promise<SystemRow> {
   let query = tx
     .selectFrom("systems")
     .select(COLUMNS)
     .where("tenant_id", "=", organizationId)
     .where("id", "=", systemId);
-  if (lock) query = query.forNoKeyUpdate();
+  if (lock === "share") query = query.forShare();
+  if (lock === "lock") query = query.forNoKeyUpdate();
   const row = await query.executeTakeFirst();
   if (!row) throw new AppError("NOT_FOUND");
   return row;

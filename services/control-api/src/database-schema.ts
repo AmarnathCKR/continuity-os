@@ -116,6 +116,41 @@ interface SystemsTable {
   updated_at: Generated<Date>;
 }
 
+export type EnvironmentKind = "sandbox" | "development" | "test" | "staging";
+
+/** Milestone 1 never changes environments, services or their links: no column can be updated. */
+interface EnvironmentsTable {
+  id: ImmutableDefault<string>;
+  tenant_id: Immutable<string>;
+  system_id: Immutable<string>;
+  name: Immutable<string>;
+  kind: Immutable<EnvironmentKind>;
+  region_label: Immutable<string | null>;
+  status: ImmutableDefault<RegistryStatus>;
+  created_at: ImmutableDefault<Date>;
+  updated_at: ImmutableDefault<Date>;
+}
+
+interface ServicesTable {
+  id: ImmutableDefault<string>;
+  tenant_id: Immutable<string>;
+  system_id: Immutable<string>;
+  name: Immutable<string>;
+  owner: Immutable<string | null>;
+  tags: ImmutableDefault<string[]>;
+  status: ImmutableDefault<RegistryStatus>;
+  created_at: ImmutableDefault<Date>;
+  updated_at: ImmutableDefault<Date>;
+}
+
+interface ServiceEnvironmentsTable {
+  tenant_id: Immutable<string>;
+  system_id: Immutable<string>;
+  service_id: Immutable<string>;
+  environment_id: Immutable<string>;
+  created_at: ImmutableDefault<Date>;
+}
+
 export interface Database {
   organizations: OrganizationsTable;
   users: UsersTable;
@@ -124,6 +159,9 @@ export interface Database {
   invitations: InvitationsTable;
   projects: ProjectsTable;
   systems: SystemsTable;
+  environments: EnvironmentsTable;
+  services: ServicesTable;
+  service_environments: ServiceEnvironmentsTable;
   idempotency_keys: IdempotencyKeysTable;
   user_idempotency_keys: UserIdempotencyKeysTable;
 }

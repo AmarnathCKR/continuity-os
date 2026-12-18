@@ -159,7 +159,7 @@ export async function buildApp(options: {
         };
         registerOrganizationRoutes(scope as App, shared);
         registerMemberRoutes(scope as App, { ...shared, config });
-        registerRegistryRoutes(scope as App, shared);
+        registerRegistryRoutes(scope as App, { ...shared, config });
       });
     },
     { prefix: config.CONTROL_API_BASE_PATH },

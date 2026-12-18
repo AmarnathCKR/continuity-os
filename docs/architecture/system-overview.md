@@ -28,9 +28,12 @@ flowchart LR
 - **Members:** owners and admins invite people by single-use link, change roles and disable members.
   Only owners manage owners, and an organization always keeps an active owner. An invitation works only
   for the signed-in user whose verified email it names.
-- **Registry:** projects group systems. Slugs are unique within an organization and never change.
-  Archiving a project keeps its systems but refuses new ones, even when both happen at once.
-- **Retries:** creating an organization, invitation, project or system needs an `Idempotency-Key`
+- **Registry:** projects group systems, and systems have environments and services. Project and system
+  slugs are unique within an organization and never change. An archived project or system keeps what
+  it has but refuses additions, even when both happen at once. Environments cannot be `production`,
+  a service links only to its own system's environments, and an organization has at most
+  `TENANT_MAX_REGISTERED_SERVICES` services.
+- **Retries:** every creation, from organizations to services, needs an `Idempotency-Key`
   header. A repeat with the same key returns the first result for 24 hours, and the same key with a
   different request is refused.
 - **Audit:** organization, member and registry changes write an audit record in the same
