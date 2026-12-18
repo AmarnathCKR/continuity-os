@@ -72,11 +72,30 @@ interface UserIdempotencyKeysTable extends IdempotencyColumns {
   user_id: string;
 }
 
+interface InvitationsTable {
+  id: ImmutableDefault<string>;
+  tenant_id: Immutable<string>;
+  email: Immutable<string>;
+  role: Immutable<Exclude<Role, "owner">>;
+  token_hash: Immutable<string>;
+  status: ColumnType<
+    "pending" | "accepted" | "revoked" | "expired",
+    undefined,
+    "accepted" | "revoked" | "expired"
+  >;
+  invited_by: Immutable<string>;
+  accepted_by: ColumnType<string | null, undefined, string>;
+  expires_at: ColumnType<Date, unknown, never>;
+  created_at: ImmutableDefault<Date>;
+  updated_at: ColumnType<Date, Date | undefined, Date>;
+}
+
 export interface Database {
   organizations: OrganizationsTable;
   users: UsersTable;
   memberships: MembershipsTable;
   audit_events: AuditEventsTable;
+  invitations: InvitationsTable;
   idempotency_keys: IdempotencyKeysTable;
   user_idempotency_keys: UserIdempotencyKeysTable;
 }

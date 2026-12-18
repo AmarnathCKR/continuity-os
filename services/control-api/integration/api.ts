@@ -21,7 +21,10 @@ export async function createTestApi() {
       return {
         issuer: "https://issuer.test",
         subject: token,
-        verifiedEmail: `${token}@example.test`,
+        // Tokens for names starting with "unverified" carry no verified email.
+        verifiedEmail: token.startsWith("unverified")
+          ? null
+          : `${token}@example.test`,
         displayName: token,
       };
     },

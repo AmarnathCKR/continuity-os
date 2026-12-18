@@ -35,7 +35,7 @@ interface Row {
   updated_at: Date;
 }
 
-const toOrganization = (row: Row, role: Role): Organization => ({
+export const toOrganization = (row: Row, role: Role): Organization => ({
   id: row.id,
   name: row.name,
   slug: row.slug,

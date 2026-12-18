@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 to 05 are done, and task 06 is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 to 06 are done, and task 07 is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.

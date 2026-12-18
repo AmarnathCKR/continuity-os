@@ -29,6 +29,7 @@ import { HttpTelemetry } from "./http-telemetry.ts";
 import { Idempotency } from "./idempotency.ts";
 import { createLoggerOptions, SafeLogController } from "./logging.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
+import { registerMemberRoutes } from "./modules/members/routes.ts";
 import { registerOrganizationRoutes } from "./modules/organizations/routes.ts";
 import { registerUserRoutes } from "./modules/users/routes.ts";
 import type { CurrentUser } from "./modules/users/users.ts";
@@ -150,11 +151,13 @@ export async function buildApp(options: {
       await api.register(async (scope) => {
         requireAuthentication(scope as App, dependencies);
         registerUserRoutes(scope as App);
-        registerOrganizationRoutes(scope as App, {
+        const shared = {
           database: dependencies.database,
           cursors: new CursorSigner(config.CURSOR_SIGNING_KEY),
           idempotency: new Idempotency(config.IDEMPOTENCY_KEY_RETENTION_HOURS),
-        });
+        };
+        registerOrganizationRoutes(scope as App, shared);
+        registerMemberRoutes(scope as App, { ...shared, config });
       });
     },
     { prefix: config.CONTROL_API_BASE_PATH },

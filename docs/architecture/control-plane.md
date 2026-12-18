@@ -1,7 +1,7 @@
 # Control plane architecture (target)
 
 **Partly built.** The API skeleton, database roles, tenant isolation, access-token checks and
-organizations exist. Members, the registry, the console and browser sessions do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
+organizations, members and invitations exist. The registry, the console and browser sessions do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
 describes the Milestone 1 target in
 [ADR-0003](../adr/0003-control-api-technology-stack.md),
 [ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md) and

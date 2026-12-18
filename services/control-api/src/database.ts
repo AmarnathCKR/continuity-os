@@ -98,12 +98,37 @@ export class TenantDatabase {
     );
   }
 
+  /**
+   * Runs one transaction in which only the invitation with this token hash is visible. Once its
+   * organization is known, `enterOrganization` switches the transaction to that organization.
+   */
+  withInvitation<T>(
+    scope: { userId: string; tokenHash: string },
+    run: (
+      tx: Tx,
+      enterOrganization: (id: string) => Promise<void>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    return this.#transaction(
+      { user: scope.userId, invitationHash: scope.tokenHash },
+      (tx) =>
+        run(tx, async (id) => {
+          if (!UUID.test(id))
+            throw new TypeError("Database context needs a UUID");
+          await sql`SELECT set_config('app.tenant_id', ${id}, true)`.execute(
+            tx,
+          );
+        }),
+    );
+  }
+
   async #transaction<T>(
     context: {
       tenant?: string;
       user?: string;
       issuer?: string;
       subject?: string;
+      invitationHash?: string;
     },
     run: (tx: Tx) => Promise<T>,
   ): Promise<T> {
@@ -119,7 +144,8 @@ export class TenantDatabase {
           set_config('app.tenant_id', ${context.tenant ?? ""}, true),
           set_config('app.user_id', ${context.user ?? ""}, true),
           set_config('app.oidc_issuer', ${context.issuer ?? ""}, true),
-          set_config('app.oidc_subject', ${context.subject ?? ""}, true)`.execute(
+          set_config('app.oidc_subject', ${context.subject ?? ""}, true),
+          set_config('app.invitation_token_hash', ${context.invitationHash ?? ""}, true)`.execute(
           tx,
         );
         return run(tx);

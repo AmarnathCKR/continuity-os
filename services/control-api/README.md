@@ -4,8 +4,8 @@ Node.js and TypeScript API for tenants, the registry and, later, contracts, poli
 Design: [ADR-0003](../../docs/adr/0003-control-api-technology-stack.md) and
 [control plane architecture](../../docs/architecture/control-plane.md).
 
-_Status: token checks, tenant isolation, organizations, role permissions, audit records and idempotent
-creation exist. Members, projects and systems do not yet._
+_Status: token checks, tenant isolation, organizations, members, invitations, role permissions, audit
+records and idempotent creation exist. Projects and systems do not yet._
 
 ## Commands
 
