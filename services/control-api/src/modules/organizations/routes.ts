@@ -5,6 +5,7 @@ import type { Actor } from "../../audit.ts";
 import { currentUser } from "../../auth/authentication.ts";
 import type { TenantDatabase } from "../../database.ts";
 import { errorEnvelope } from "../../errors.ts";
+import { type Idempotency, idempotencyHeaders } from "../../idempotency.ts";
 import { type CursorSigner, pageQuery } from "../../pagination.ts";
 import {
   createOrganization,
@@ -56,7 +57,15 @@ const actorOf = (request: FastifyRequest): Actor => ({
 
 export function registerOrganizationRoutes(
   app: App,
-  { database, cursors }: { database: TenantDatabase; cursors: CursorSigner },
+  {
+    database,
+    cursors,
+    idempotency,
+  }: {
+    database: TenantDatabase;
+    cursors: CursorSigner;
+    idempotency: Idempotency;
+  },
 ): void {
   app.get(
     "/me/organizations",
@@ -91,16 +100,22 @@ export function registerOrganizationRoutes(
         operationId: "createOrganization",
         tags: ["organizations"],
         summary: "Create an organization and become its owner",
+        headers: idempotencyHeaders,
         body: z.strictObject({ name, slug }),
         response: { 201: organization, default: errorEnvelope },
       },
     },
-    async (request, reply) =>
-      reply
-        .code(201)
-        .send(
-          await createOrganization(database, actorOf(request), request.body),
-        ),
+    async (request, reply) => {
+      const result = await createOrganization(
+        database,
+        idempotency,
+        actorOf(request),
+        request.body,
+        request.headers["idempotency-key"],
+      );
+      if (result.replayed) reply.header("idempotent-replayed", "true");
+      return reply.code(result.status).send(result.body);
+    },
   );
 
   app.get(

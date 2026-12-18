@@ -30,6 +30,7 @@ export const TEST_ENV: Readonly<Record<string, string>> = {
   OIDC_AUDIENCE: "continuityos-api",
   OIDC_CLIENT_ID: "continuityos-console",
   CURSOR_SIGNING_KEY: "test".padEnd(32, "-"),
+  IDEMPOTENCY_KEY_RETENTION_HOURS: "24",
 };
 
 export interface MetricPoint {

@@ -25,6 +25,8 @@ flowchart LR
   Users can create, list, read and rename organizations.
 - **Authorization:** each request checks the caller's membership and role in the same transaction as
   its query. Changes also lock the membership, so access cannot be revoked halfway through.
+- **Retries:** creating an organization needs an `Idempotency-Key` header. A repeat with the same key
+  returns the first result for 24 hours, and the same key with a different request is refused.
 - **Audit:** organization changes write an audit record in the same transaction. Nothing can read them
   through the API yet.
 - **Sign-in:** the API verifies Keycloak access tokens and creates a user on their first request.

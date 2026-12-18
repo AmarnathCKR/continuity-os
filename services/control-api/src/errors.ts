@@ -54,6 +54,11 @@ const ERRORS = {
     errorClass: "not_found",
     message: "The requested resource was not found.",
   },
+  IDEMPOTENCY_KEY_REUSED: {
+    status: 409,
+    errorClass: "conflict",
+    message: "This Idempotency-Key was already used for a different request.",
+  },
   CLIENT_TIMEOUT: {
     status: 408,
     errorClass: "validation",

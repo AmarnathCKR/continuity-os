@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { recordAudit } from "../src/audit.ts";
 import { authorizeRead, authorizeWrite } from "../src/auth/authorization.ts";
+import { Idempotency } from "../src/idempotency.ts";
 import { createOrganization } from "../src/modules/organizations/organizations.ts";
 import { createTestApi, type TestApi, type User } from "./api.ts";
 
@@ -62,8 +63,10 @@ test("the organization, owner and audit record are created together or not at al
   await assert.rejects(
     createOrganization(
       api.tenants,
+      new Idempotency(24),
       { userId: alice.id, requestId: "not-a-uuid" },
       { name: "Half", slug: "half" },
+      "half-key",
     ),
   );
   assert.equal(await count(), before);

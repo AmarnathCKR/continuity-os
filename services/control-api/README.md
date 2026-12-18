@@ -4,8 +4,8 @@ Node.js and TypeScript API for tenants, the registry and, later, contracts, poli
 Design: [ADR-0003](../../docs/adr/0003-control-api-technology-stack.md) and
 [control plane architecture](../../docs/architecture/control-plane.md).
 
-_Status: token checks, tenant isolation, organizations, role permissions and audit records exist. Members,
-projects and systems do not yet._
+_Status: token checks, tenant isolation, organizations, role permissions, audit records and idempotent
+creation exist. Members, projects and systems do not yet._
 
 ## Commands
 
@@ -33,6 +33,7 @@ Run from the repository root.
 | `src/auth/` | Token verification and the hook that protects routes |
 | `src/auth/authorization.ts`, `src/auth/permissions.ts` | Membership checks, locks and the permission matrix |
 | `src/audit.ts`, `src/pagination.ts` | Audit records and signed page cursors |
+| `src/idempotency.ts` | Stores results so that a retried request runs only once |
 | `src/database.ts` | Connection pool and the only access to tenant data |
 | `src/database-schema.ts` | Table types; keep in step with `migrations/` |
 | `migrations/` | SQL migrations, each with a `Down Migration` section |
@@ -57,6 +58,8 @@ Run from the repository root.
 - **Organization data:** use `authorizeRead` and `authorizeWrite`. They check membership and permission
   inside the transaction. Call `recordAudit` in every change. Follow the lock order in
   [ADR-0004](../../docs/adr/0004-tenant-isolation-and-api-routing.md#3-authorized-transaction).
+- **Creations:** every `POST` that creates something declares `idempotencyHeaders` and runs its change
+  through `idempotency.run`, inside the authorized transaction and after the membership lock.
 - **New organization routes:** add them to `ROUTES` in `integration/access.test.ts`. The tests fail until
   you do, and then check every role and an outsider.
 - **Queries:** other code uses `withTenant` or `withUser`. `withIdentity` only finds the signed-in user. Filter by `tenant_id` as well, and check membership inside

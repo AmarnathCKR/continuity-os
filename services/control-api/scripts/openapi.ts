@@ -24,6 +24,7 @@ const config = loadConfig({
   OIDC_AUDIENCE: "continuityos-api",
   OIDC_CLIENT_ID: "continuityos-console",
   CURSOR_SIGNING_KEY: "unused".padEnd(32, "-"),
+  IDEMPOTENCY_KEY_RETENTION_HOURS: "24",
 });
 const telemetry = createTelemetry(config);
 const app = await buildApp({

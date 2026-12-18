@@ -2,7 +2,12 @@ import { query } from "./harness.ts";
 
 // The only tables without tenant_id. Adding one is a security decision, not a convenience.
 const TENANT_ROOT = "organizations";
-const WITHOUT_TENANT = new Set([TENANT_ROOT, "users", "schema_migrations"]);
+const WITHOUT_TENANT = new Set([
+  TENANT_ROOT,
+  "users",
+  "user_idempotency_keys",
+  "schema_migrations",
+]);
 const NOT_FOR_RUNTIME = "schema_migrations";
 
 /** Compares every table with the isolation rules in ADR-0004. Returns one line per problem. */

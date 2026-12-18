@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 to 04 are done, and task 05 is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 to 05 are done, and task 06 is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -102,6 +102,8 @@ Areas: API authentication, `/me`, Keycloak realm, local user seed.
 - Parallel requests with the same key execute once and return the same result.
 - The same key with a different body returns 409. A failed request can be retried.
 - Keys cannot be replayed by another user, another organization or a revoked member.
+- Follow-up: expired keys are reused but never deleted, because the runtime role cannot delete. Add a
+  cleanup job before key volume matters.
 
 ### 07. Members and invitations
 
@@ -174,6 +176,7 @@ Added by the task that first needs them, with placeholders in `.env.example`:
 | `OIDC_CLIENT_SECRET`, `OIDC_JWKS_URL`, `DEV_USER_PASSWORD` | 04 |
 | `INVITATION_TTL_HOURS` (72) | 07 |
 | `CURSOR_SIGNING_KEY` | 05 |
+| `IDEMPOTENCY_KEY_RETENTION_HOURS` (24) | 06 |
 | `SESSION_ENCRYPTION_KEY`, idle and absolute limits | 10 |
 | `CONTROL_API_BASE_URL` replaces `NEXT_PUBLIC_API_BASE_URL`; `CORS_ALLOWED_ORIGINS` removed | 10 |
 

@@ -52,9 +52,31 @@ interface AuditEventsTable {
   created_at: ImmutableDefault<Date>;
 }
 
+/** Used only through raw SQL in idempotency.ts, so listed for completeness. */
+interface IdempotencyColumns {
+  operation: string;
+  key: string;
+  request_hash: string;
+  response_status: number | null;
+  response_body: unknown;
+  created_at: Date;
+  expires_at: Date;
+}
+
+interface IdempotencyKeysTable extends IdempotencyColumns {
+  tenant_id: string;
+  user_id: string;
+}
+
+interface UserIdempotencyKeysTable extends IdempotencyColumns {
+  user_id: string;
+}
+
 export interface Database {
   organizations: OrganizationsTable;
   users: UsersTable;
   memberships: MembershipsTable;
   audit_events: AuditEventsTable;
+  idempotency_keys: IdempotencyKeysTable;
+  user_idempotency_keys: UserIdempotencyKeysTable;
 }
