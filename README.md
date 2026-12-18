@@ -10,7 +10,8 @@ experiments.
 
 > **Status: Milestone 1, control plane, in progress.** The control API verifies sign-in tokens, keeps
 > organizations apart in the database, and manages organizations with role permissions and audit
-> records, members and invitations. The registry and the web console are not built yet.
+> records, members and invitations, and registers projects and systems. Environments, services and
+> the web console are not built yet.
 
 ## Quick start
 

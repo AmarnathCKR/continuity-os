@@ -1,7 +1,8 @@
 # Control plane architecture (target)
 
 **Partly built.** The API skeleton, database roles, tenant isolation, access-token checks and
-organizations, members and invitations exist. The registry, the console and browser sessions do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
+organizations, members, invitations, projects and systems exist. Environments, services, the console
+and browser sessions do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
 describes the Milestone 1 target in
 [ADR-0003](../adr/0003-control-api-technology-stack.md),
 [ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md) and
@@ -58,6 +59,8 @@ flowchart LR
 | 12.1 | RLS enabled | RLS enabled and forced | Table owners otherwise bypass it |
 | 12.1 | `users` identified by OIDC subject | Issuer plus subject | Subjects are unique only within an issuer |
 | 12.1 | No `status` on `systems`, no `tags` on `services` | Both added | The API in section 11.2 uses them |
+| 12.1 | `owner` on `systems`, type not stated | Free text, optional | A team or person; members are not referenced, so leaving the organization changes nothing |
+| 11.1 | Lists take `sort` and `order` | `order` only; projects and systems are ordered by creation | There is one sort key so far |
 | 12.1 | No service-to-environment link | `service_environments` table | REG-003 requires it |
 | 12.1 | No invitation or idempotency tables | `invitations`, `idempotency_keys`, `user_idempotency_keys` | Required by the API rules |
 | 12.2 | Idempotency key unique per tenant and operation | Also per user | One member cannot replay another's response |

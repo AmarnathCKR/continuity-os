@@ -232,6 +232,20 @@ function observePool(pool: pg.Pool, meter: Meter): void {
     .addCallback((result) => result.observe(pool.waitingCount, name));
 }
 
+/**
+ * True when a statement broke the named unique constraint. Check the constraint, not a prior read:
+ * two transactions can both read that a value is free.
+ */
+export function violatesUnique(error: unknown, constraint: string): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    error.code === "23505" &&
+    "constraint" in error &&
+    error.constraint === constraint
+  );
+}
+
 /** Connection loss and timeouts become retryable 503 errors. Everything else is unexpected. */
 function translateError(error: unknown): unknown {
   if (error instanceof AppError || !(error instanceof Error)) return error;

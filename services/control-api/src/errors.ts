@@ -80,6 +80,16 @@ const ERRORS = {
     errorClass: "conflict",
     message: "An organization must keep at least one active owner.",
   },
+  SLUG_TAKEN: {
+    status: 409,
+    errorClass: "conflict",
+    message: "This slug is already used in the organization.",
+  },
+  PROJECT_ARCHIVED: {
+    status: 409,
+    errorClass: "conflict",
+    message: "The project is archived. Restore it before adding to it.",
+  },
   IDEMPOTENCY_KEY_REUSED: {
     status: 409,
     errorClass: "conflict",

@@ -4,8 +4,8 @@ Node.js and TypeScript API for tenants, the registry and, later, contracts, poli
 Design: [ADR-0003](../../docs/adr/0003-control-api-technology-stack.md) and
 [control plane architecture](../../docs/architecture/control-plane.md).
 
-_Status: token checks, tenant isolation, organizations, members, invitations, role permissions, audit
-records and idempotent creation exist. Projects and systems do not yet._
+_Status: token checks, tenant isolation, organizations, members, invitations, projects, systems, role
+permissions, audit records and idempotent creation exist. Environments and services do not yet._
 
 ## Commands
 
@@ -60,6 +60,10 @@ Run from the repository root.
   [ADR-0004](../../docs/adr/0004-tenant-isolation-and-api-routing.md#3-authorized-transaction).
 - **Creations:** every `POST` that creates something declares `idempotencyHeaders` and runs its change
   through `idempotency.run`, inside the authorized transaction and after the membership lock.
+- **Children of archivable records:** lock the parent with `FOR SHARE` and check its status before
+  inserting, as `createSystem` does. The foreign key alone lets a child into an archived parent.
+- **Unique values:** let the constraint decide and map it with `violatesUnique`. A read beforehand
+  races with a parallel request.
 - **New organization routes:** add them to `ROUTES` in `integration/access.test.ts`. The tests fail until
   you do, and then check every role and an outsider.
 - **Queries:** other code uses `withTenant` or `withUser`. `withIdentity` only finds the signed-in user. Filter by `tenant_id` as well, and check membership inside
