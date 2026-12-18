@@ -30,6 +30,7 @@ test("every missing setting is reported at once", () => {
         "DB_POOL_MIN",
         "DB_STATEMENT_TIMEOUT_MS",
         "IDEMPOTENCY_KEY_RETENTION_HOURS",
+        "INVITATION_TTL_HOURS",
         "LOG_LEVEL",
         "OIDC_AUDIENCE",
         "OIDC_CLIENT_ID",

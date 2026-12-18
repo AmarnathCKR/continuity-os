@@ -6,8 +6,13 @@ import { createTestApi, type TestApi, type User } from "./api.ts";
 
 interface RouteCase {
   readonly permission: Permission;
-  readonly body?: object;
+  /** A new body for every call, so that repeated calls do not conflict. */
+  readonly body?: () => object;
+  /** IDs for the other path parameters. Created fresh for every call. */
+  readonly params?: (organizationId: string) => Promise<Record<string, string>>;
 }
+
+let sequence = 0;
 
 /**
  * Every route that names an organization. A new one fails the first test until it is added here, which
@@ -17,8 +22,32 @@ const ROUTES: Record<string, RouteCase> = {
   "GET /organizations/{organizationId}": { permission: "organization:read" },
   "PATCH /organizations/{organizationId}": {
     permission: "organization:update",
-    body: { name: "Renamed" },
+    body: () => ({ name: "Renamed" }),
   },
+  "GET /organizations/{organizationId}/members": { permission: "members:read" },
+  "PATCH /organizations/{organizationId}/members/{memberId}": {
+    permission: "members:manage",
+    // Sets the role it already has, so every allowed call succeeds without changing anything.
+    body: () => ({ role: "viewer" }),
+    params: async (id) => ({
+      memberId: await membershipOf(id, members.viewer),
+    }),
+  },
+  "GET /organizations/{organizationId}/members/invitations": {
+    permission: "members:manage",
+  },
+  "POST /organizations/{organizationId}/members/invitations": {
+    permission: "members:manage",
+    body: () => ({
+      email: `invitee-${++sequence}@example.test`,
+      role: "viewer",
+    }),
+  },
+  "POST /organizations/{organizationId}/members/invitations/{invitationId}/revoke":
+    {
+      permission: "members:manage",
+      params: async (id) => ({ invitationId: await pendingInvitation(id) }),
+    },
 };
 
 const ROLES: Role[] = [
@@ -48,15 +77,43 @@ before(async () => {
 });
 after(() => api?.close());
 
-const call = (user: User | string, route: string, organization: string) => {
-  const [method = "", path = ""] = route.split(" ");
-  return api.send(
-    user,
-    method,
-    path.replace("{organizationId}", organization),
-    ROUTES[route]?.body,
+async function call(
+  user: User | string,
+  route: string,
+  organization: string,
+  params?: Record<string, string>,
+) {
+  const [method = "", template = ""] = route.split(" ");
+  const routeCase = ROUTES[route];
+  const values = {
+    organizationId: organization,
+    ...(params ?? (await routeCase?.params?.(organizationId))),
+  };
+  const path = template.replaceAll(
+    /\{(\w+)\}/g,
+    (_match, name: string) => values[name as keyof typeof values] ?? "",
   );
-};
+  return api.send(user, method, path, routeCase?.body?.());
+}
+
+async function membershipOf(organization: string, user: User): Promise<string> {
+  const [row] = await api.sql<{ id: string }>(
+    "SELECT id FROM memberships WHERE tenant_id = $1 AND user_id = $2",
+    [organization, user.id],
+  );
+  return row?.id ?? "";
+}
+
+async function pendingInvitation(organization: string): Promise<string> {
+  const [row] = await api.sql<{ id: string }>(
+    `INSERT INTO invitations (tenant_id, email, role, token_hash, invited_by, expires_at)
+     SELECT $1, $2, 'viewer', $2, user_id, now() + interval '1 hour'
+     FROM memberships WHERE tenant_id = $1 AND role = 'owner' LIMIT 1
+     RETURNING id`,
+    [organization, `pending-${++sequence}@example.test`],
+  );
+  return row?.id ?? "";
+}
 
 test("every organization route is listed here", () => {
   const documented = Object.entries(api.app.swagger().paths ?? {})
@@ -83,9 +140,10 @@ for (const [route, { permission }] of Object.entries(ROUTES)) {
   });
 
   test(`${route}: an outsider cannot tell that the organization exists`, async () => {
+    const params = await ROUTES[route]?.params?.(organizationId);
     const before = await snapshot();
-    const real = await call(outsider, route, organizationId);
-    const missing = await call(outsider, route, MISSING_ORGANIZATION);
+    const real = await call(outsider, route, organizationId, params);
+    const missing = await call(outsider, route, MISSING_ORGANIZATION, params);
     assert.equal(real.status, 404);
     delete real.body.error.requestId;
     delete missing.body.error.requestId;
@@ -95,7 +153,7 @@ for (const [route, { permission }] of Object.entries(ROUTES)) {
   });
 
   test(`${route}: a disabled member is an outsider`, async () => {
-    const former = await api.createUser(`former-${route.length}`);
+    const former = await api.createUser(`former-${++sequence}`);
     await api.addMember(organizationId, former, "owner");
     await api.sql(
       "UPDATE memberships SET status = 'disabled' WHERE user_id = $1",
@@ -106,6 +164,26 @@ for (const [route, { permission }] of Object.entries(ROUTES)) {
 
   test(`${route}: an invalid token is refused`, async () => {
     assert.equal((await call("invalid", route, organizationId)).status, 401);
+  });
+}
+
+for (const [route, { params }] of Object.entries(ROUTES)) {
+  if (!params) continue;
+  test(`${route}: an ID from another organization is not found`, async () => {
+    const owner = await api.createUser(`owner-of-other-${++sequence}`);
+    const other = await api.createOrganization(owner, "Elsewhere");
+    await api.addMember(other, members.viewer, "viewer");
+    const foreign = await params(other);
+    const before = await snapshot();
+    // The caller manages the target organization, but the ID belongs to another one.
+    const { status } = await call(
+      members.owner,
+      route,
+      organizationId,
+      foreign,
+    );
+    assert.equal(status, 404);
+    assert.deepEqual(await snapshot(), before);
   });
 }
 
@@ -123,7 +201,8 @@ async function snapshot() {
     `SELECT json_build_array(
       (SELECT json_agg(o) FROM organizations o WHERE id = $1),
       (SELECT json_agg(m ORDER BY m.id) FROM memberships m WHERE tenant_id = $1),
-      (SELECT count(*) FROM audit_events WHERE tenant_id = $1)
+      (SELECT count(*) FROM audit_events WHERE tenant_id = $1),
+      (SELECT json_agg(i ORDER BY i.id) FROM invitations i WHERE tenant_id = $1)
     ) AS data`,
     [organizationId],
   );

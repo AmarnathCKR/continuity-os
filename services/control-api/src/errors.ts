@@ -54,6 +54,32 @@ const ERRORS = {
     errorClass: "not_found",
     message: "The requested resource was not found.",
   },
+  INVITATION_INVALID: {
+    status: 404,
+    errorClass: "not_found",
+    message:
+      "This invitation is not valid. It may have expired, been used or revoked, or be meant for another email address.",
+  },
+  ALREADY_MEMBER: {
+    status: 409,
+    errorClass: "conflict",
+    message: "This person already has a membership in the organization.",
+  },
+  ALREADY_INVITED: {
+    status: 409,
+    errorClass: "conflict",
+    message: "This email address already has a pending invitation.",
+  },
+  INVITATION_ACCEPTED: {
+    status: 409,
+    errorClass: "conflict",
+    message: "This invitation has already been accepted.",
+  },
+  LAST_OWNER: {
+    status: 409,
+    errorClass: "conflict",
+    message: "An organization must keep at least one active owner.",
+  },
   IDEMPOTENCY_KEY_REUSED: {
     status: 409,
     errorClass: "conflict",

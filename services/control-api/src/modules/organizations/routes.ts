@@ -14,7 +14,7 @@ import {
   renameOrganization,
 } from "./organizations.ts";
 
-const organization = z
+export const organization = z
   .object({
     id: z.uuid(),
     name: z.string(),

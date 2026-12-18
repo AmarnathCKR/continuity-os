@@ -5,11 +5,13 @@ import { createTokenVerifier } from "../src/auth/token-verifier.ts";
 import { resolveUser } from "../src/modules/users/users.ts";
 import { createTestApp } from "../src/testing.ts";
 import {
+  adminApi,
   authorizationUrl,
   keycloak,
   obtainCode,
   requestTokens,
   signIn,
+  signInToAccountConsole,
 } from "./sign-in.ts";
 
 const oidc = {
@@ -93,4 +95,47 @@ test("a refresh token works once, and reuse ends the session", async () => {
   assert.notEqual(rotated.body.refresh_token, first);
   assert.equal((await refresh(first)).status, 400);
   assert.equal((await refresh(rotated.body.refresh_token)).status, 400);
+});
+
+test("changing your own email in Keycloak removes its verified status", async () => {
+  // Otherwise anyone could take an invitation sent to another address (ADR-0005).
+  const admin = await adminApi();
+  const [carol] = (await (
+    await admin("/users?username=carol&exact=true")
+  ).json()) as {
+    id: string;
+  }[];
+  assert.ok(carol);
+  try {
+    const token = await signInToAccountConsole("carol");
+    const account = `${keycloak.OIDC_ISSUER_URL}/account/`;
+    const headers = {
+      authorization: `Bearer ${token}`,
+      accept: "application/json",
+      "content-type": "application/json",
+    };
+    const profile = (await (
+      await fetch(account, { headers })
+    ).json()) as object;
+    const changed = await fetch(account, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...profile, email: "someone-else@example.test" }),
+    });
+    assert.equal(changed.status, 204);
+    const after = (await (await admin(`/users/${carol.id}`)).json()) as {
+      email: string;
+      emailVerified: boolean;
+    };
+    assert.equal(after.email, "someone-else@example.test");
+    assert.equal(after.emailVerified, false);
+  } finally {
+    await admin(`/users/${carol.id}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        email: "carol@example.test",
+        emailVerified: true,
+      }),
+    });
+  }
 });

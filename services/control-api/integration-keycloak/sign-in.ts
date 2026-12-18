@@ -9,6 +9,8 @@ export const keycloak = readRootEnv([
   "OIDC_CLIENT_SECRET",
   "OIDC_REDIRECT_URI",
   "DEV_USER_PASSWORD",
+  "KEYCLOAK_ADMIN_USER",
+  "KEYCLOAK_ADMIN_PASSWORD",
 ]) as Record<string, string>;
 
 const endpoint = (name: string) =>
@@ -55,12 +57,14 @@ export async function requestTokens(
 /** Signs in through Keycloak's own form, as a browser does: authorization code with PKCE. */
 export async function obtainCode(
   username: string,
+  client: Record<string, string> = {},
 ): Promise<{ code: string; verifier: string }> {
   const verifier = randomBytes(32).toString("base64url");
   const page = await fetch(
     authorizationUrl({
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
+      ...client,
     }),
   );
   const action = /<form[^>]*\baction="([^"]+)"/.exec(await page.text())?.[1];
@@ -96,4 +100,54 @@ export async function signIn(username: string): Promise<Tokens> {
   });
   if (status !== 200) throw new Error(`Token request failed: ${body.error}`);
   return body;
+}
+
+/** Calls Keycloak's administration API for the realm. Tests only. */
+export async function adminApi() {
+  const origin = new URL(keycloak.OIDC_ISSUER_URL ?? "").origin;
+  const response = await fetch(
+    `${origin}/realms/master/protocol/openid-connect/token`,
+    {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "password",
+        client_id: "admin-cli",
+        username: keycloak.KEYCLOAK_ADMIN_USER ?? "",
+        password: keycloak.KEYCLOAK_ADMIN_PASSWORD ?? "",
+      }),
+    },
+  );
+  const { access_token: token } = (await response.json()) as {
+    access_token: string;
+  };
+  return (path: string, init: RequestInit = {}) =>
+    fetch(`${origin}/admin/realms/continuityos${path}`, {
+      ...init,
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+    });
+}
+
+/** Signs in to Keycloak's own account page, where users edit their profile. */
+export async function signInToAccountConsole(
+  username: string,
+): Promise<string> {
+  const redirect = `${keycloak.OIDC_ISSUER_URL}/account/`;
+  const { code, verifier } = await obtainCode(username, {
+    client_id: "account-console",
+    redirect_uri: redirect,
+  });
+  const response = await fetch(endpoint("token"), {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: "account-console",
+      code,
+      code_verifier: verifier,
+      redirect_uri: redirect,
+    }),
+  });
+  return ((await response.json()) as { access_token: string }).access_token;
 }

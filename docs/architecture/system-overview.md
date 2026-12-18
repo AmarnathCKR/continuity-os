@@ -25,6 +25,9 @@ flowchart LR
   Users can create, list, read and rename organizations.
 - **Authorization:** each request checks the caller's membership and role in the same transaction as
   its query. Changes also lock the membership, so access cannot be revoked halfway through.
+- **Members:** owners and admins invite people by single-use link, change roles and disable members.
+  Only owners manage owners, and an organization always keeps an active owner. An invitation works only
+  for the signed-in user whose verified email it names.
 - **Retries:** creating an organization needs an `Idempotency-Key` header. A repeat with the same key
   returns the first result for 24 hours, and the same key with a different request is refused.
 - **Audit:** organization changes write an audit record in the same transaction. Nothing can read them
