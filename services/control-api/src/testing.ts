@@ -9,6 +9,7 @@ import {
 } from "@opentelemetry/sdk-trace";
 import { type App, buildApp, type Dependencies } from "./app.ts";
 import { type Config, loadConfig } from "./config.ts";
+import { TenantDatabase } from "./database.ts";
 import { AppError } from "./errors.ts";
 import { createTelemetry } from "./telemetry.ts";
 
@@ -28,6 +29,7 @@ export const TEST_ENV: Readonly<Record<string, string>> = {
   OIDC_JWKS_URL: "http://localhost:8081/unused",
   OIDC_AUDIENCE: "continuityos-api",
   OIDC_CLIENT_ID: "continuityos-console",
+  CURSOR_SIGNING_KEY: "test".padEnd(32, "-"),
 };
 
 export interface MetricPoint {
@@ -61,6 +63,11 @@ export async function createTestApp(
       checkReadiness: async () => {},
       verifyToken: () => Promise.reject(new AppError("UNAUTHENTICATED")),
       resolveUser: () => Promise.reject(new AppError("UNAUTHENTICATED")),
+      // Connects only when queried. Tests that need data pass a real one.
+      database: new TenantDatabase(config, {
+        meter: telemetry.meter,
+        onIdleError: () => {},
+      }),
       ...dependencies,
     },
     logStream: { write: (line) => void lines.push(line) },

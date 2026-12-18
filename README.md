@@ -8,8 +8,9 @@ after the payment provider timed out. Teams describe those rules as versioned **
 contracts**, which are evaluated against real application events and controlled failure
 experiments.
 
-> **Status: Milestone 1, control plane, in progress.** The local infrastructure and the skeleton of
-> the control API exist, with tenant isolation in the database and access-token checks. The sign-in pages, organizations and the console are not built yet.
+> **Status: Milestone 1, control plane, in progress.** The control API verifies sign-in tokens, keeps
+> organizations apart in the database, and manages organizations with role permissions and audit
+> records. Members, the registry and the web console are not built yet.
 
 ## Quick start
 

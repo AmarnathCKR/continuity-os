@@ -46,6 +46,7 @@ const configSchema = z.object({
   OIDC_JWKS_URL: z.string().refine(isSecureUrl),
   OIDC_AUDIENCE: z.string().min(1),
   OIDC_CLIENT_ID: z.string().min(1),
+  CURSOR_SIGNING_KEY: z.string().min(32),
   OTEL_TRACES_EXPORTER: exporter.default("none"),
   OTEL_METRICS_EXPORTER: exporter.default("none"),
 });

@@ -4,8 +4,9 @@ Skeleton. Each milestone fills in the rows it affects. "Planned" means no protec
 
 | Threat | Intended mitigation | Milestone | Status |
 |---|---|---|---|
-| Cross-tenant data access | Organization-scoped routes, explicit filters, forced row-level security, composite keys ([ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md)) | 1 | Partial: database isolation active and tested; no routes yet |
-| Access used after revocation | Membership re-read under lock in the same transaction as each write | 1 | Planned |
+| Cross-tenant data access | Organization-scoped routes, explicit filters, forced row-level security, composite keys ([ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md)) | 1 | Active for organizations. A test fails for any organization route without cross-tenant coverage |
+| Access used after revocation | Membership re-read under lock in the same transaction as each write | 1 | Active |
+| Refused access goes unnoticed | Log with user, requested organization and reason | 1 | Active; no alerting |
 | Privilege escalation through member roles | Only owners manage owners; at least one active owner | 1 | Planned |
 | Stolen or guessed invitation link | 256-bit token stored as a hash, 72-hour expiry, single use, verified email match | 1 | Planned |
 | Misused database credentials | Separate bootstrap, migration and runtime roles; API startup check | 1 | Active |

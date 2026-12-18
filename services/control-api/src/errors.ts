@@ -34,6 +34,16 @@ const ERRORS = {
     errorClass: "authentication",
     message: "A valid access token is required.",
   },
+  INVALID_CURSOR: {
+    status: 400,
+    errorClass: "validation",
+    message: "The page cursor is not valid for this request.",
+  },
+  FORBIDDEN: {
+    status: 403,
+    errorClass: "authorization",
+    message: "Your role does not allow this action.",
+  },
   ACCOUNT_DISABLED: {
     status: 403,
     errorClass: "authorization",

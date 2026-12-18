@@ -23,12 +23,15 @@ import {
 import { requireAuthentication } from "./auth/authentication.ts";
 import type { Principal, VerifyToken } from "./auth/token-verifier.ts";
 import type { Config } from "./config.ts";
+import type { TenantDatabase } from "./database.ts";
 import { AppError, toAppError } from "./errors.ts";
 import { HttpTelemetry } from "./http-telemetry.ts";
 import { createLoggerOptions, SafeLogController } from "./logging.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
+import { registerOrganizationRoutes } from "./modules/organizations/routes.ts";
 import { registerUserRoutes } from "./modules/users/routes.ts";
 import type { CurrentUser } from "./modules/users/users.ts";
+import { CursorSigner } from "./pagination.ts";
 import type { Telemetry } from "./telemetry.ts";
 
 export type App = FastifyInstance<
@@ -48,6 +51,7 @@ export interface Dependencies {
   checkReadiness: () => Promise<void>;
   verifyToken: VerifyToken;
   resolveUser: (principal: Principal) => Promise<CurrentUser>;
+  database: TenantDatabase;
 }
 
 /** Returns an app that is not yet listening, so that callers can add routes first. */
@@ -145,6 +149,10 @@ export async function buildApp(options: {
       await api.register(async (scope) => {
         requireAuthentication(scope as App, dependencies);
         registerUserRoutes(scope as App);
+        registerOrganizationRoutes(scope as App, {
+          database: dependencies.database,
+          cursors: new CursorSigner(config.CURSOR_SIGNING_KEY),
+        });
       });
     },
     { prefix: config.CONTROL_API_BASE_PATH },
