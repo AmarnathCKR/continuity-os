@@ -59,6 +59,19 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
 
+      # Downloads and starts PostgreSQL while the next two steps run. The database step waits for it.
+      - name: Start PostgreSQL in the background
+        run: |
+          node scripts/create-env.ts
+          # Detached from the step's output, which the runner would otherwise wait for.
+          # The step runs with `bash -e`, so a failure must not end the subshell before it reports.
+          (
+            status=0
+            make db-bootstrap > "$RUNNER_TEMP/postgres.log" 2>&1 || status=$?
+            echo "$status" > "$RUNNER_TEMP/postgres.tmp"
+            mv "$RUNNER_TEMP/postgres.tmp" "$RUNNER_TEMP/postgres.status"
+          ) < /dev/null > /dev/null 2>&1 &
+
       - name: Install dependencies
         run: corepack pnpm install --frozen-lockfile
 
@@ -67,7 +80,11 @@ jobs:
 
       # In this job, not a separate one, because private repositories pay per started minute.
       - name: Database integration tests
-        run: make setup db-bootstrap test-integration
+        run: |
+          timeout 120 bash -c 'until [ -f "$RUNNER_TEMP/postgres.status" ]; do sleep 1; done'
+          cat "$RUNNER_TEMP/postgres.log"
+          [ "$(cat "$RUNNER_TEMP/postgres.status")" = 0 ]
+          make test-integration
 
 # IMPORTANT:
 # - This workflow covers repository hygiene, the Node.js packages and database integration tests. Add Go/Python tests and

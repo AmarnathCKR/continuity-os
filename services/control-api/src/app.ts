@@ -31,6 +31,7 @@ import { createLoggerOptions, SafeLogController } from "./logging.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerMemberRoutes } from "./modules/members/routes.ts";
 import { registerOrganizationRoutes } from "./modules/organizations/routes.ts";
+import { registerRegistryRoutes } from "./modules/registry/routes.ts";
 import { registerUserRoutes } from "./modules/users/routes.ts";
 import type { CurrentUser } from "./modules/users/users.ts";
 import { CursorSigner } from "./pagination.ts";
@@ -158,6 +159,7 @@ export async function buildApp(options: {
         };
         registerOrganizationRoutes(scope as App, shared);
         registerMemberRoutes(scope as App, { ...shared, config });
+        registerRegistryRoutes(scope as App, shared);
       });
     },
     { prefix: config.CONTROL_API_BASE_PATH },

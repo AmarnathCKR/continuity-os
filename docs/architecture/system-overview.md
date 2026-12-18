@@ -28,10 +28,13 @@ flowchart LR
 - **Members:** owners and admins invite people by single-use link, change roles and disable members.
   Only owners manage owners, and an organization always keeps an active owner. An invitation works only
   for the signed-in user whose verified email it names.
-- **Retries:** creating an organization needs an `Idempotency-Key` header. A repeat with the same key
-  returns the first result for 24 hours, and the same key with a different request is refused.
-- **Audit:** organization changes write an audit record in the same transaction. Nothing can read them
-  through the API yet.
+- **Registry:** projects group systems. Slugs are unique within an organization and never change.
+  Archiving a project keeps its systems but refuses new ones, even when both happen at once.
+- **Retries:** creating an organization, invitation, project or system needs an `Idempotency-Key`
+  header. A repeat with the same key returns the first result for 24 hours, and the same key with a
+  different request is refused.
+- **Audit:** organization, member and registry changes write an audit record in the same
+  transaction. Nothing can read them through the API yet.
 - **Sign-in:** the API verifies Keycloak access tokens and creates a user on their first request.
   `GET /api/v1/me` returns that user. There are no sign-in pages yet.
 

@@ -90,12 +90,40 @@ interface InvitationsTable {
   updated_at: ColumnType<Date, Date | undefined, Date>;
 }
 
+export type RegistryStatus = "active" | "archived";
+
+interface ProjectsTable {
+  id: ImmutableDefault<string>;
+  tenant_id: Immutable<string>;
+  name: string;
+  slug: Immutable<string>;
+  description: string | null;
+  status: Generated<RegistryStatus>;
+  created_at: ImmutableDefault<Date>;
+  updated_at: Generated<Date>;
+}
+
+interface SystemsTable {
+  id: ImmutableDefault<string>;
+  tenant_id: Immutable<string>;
+  project_id: Immutable<string>;
+  name: string;
+  slug: Immutable<string>;
+  owner: string | null;
+  tags: Generated<string[]>;
+  status: Generated<RegistryStatus>;
+  created_at: ImmutableDefault<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface Database {
   organizations: OrganizationsTable;
   users: UsersTable;
   memberships: MembershipsTable;
   audit_events: AuditEventsTable;
   invitations: InvitationsTable;
+  projects: ProjectsTable;
+  systems: SystemsTable;
   idempotency_keys: IdempotencyKeysTable;
   user_idempotency_keys: UserIdempotencyKeysTable;
 }

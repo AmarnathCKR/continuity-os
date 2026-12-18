@@ -6,9 +6,9 @@ import { createTestApi, type TestApi, type User } from "./api.ts";
 
 interface RouteCase {
   readonly permission: Permission;
-  /** A new body for every call, so that repeated calls do not conflict. */
-  readonly body?: () => object;
-  /** IDs for the other path parameters. Created fresh for every call. */
+  /** A new body for every call, so that repeated calls do not conflict. Receives the IDs below. */
+  readonly body?: (ids: Record<string, string>) => object;
+  /** IDs for the other path parameters or the body. Created fresh for every call. */
   readonly params?: (organizationId: string) => Promise<Record<string, string>>;
 }
 
@@ -48,6 +48,44 @@ const ROUTES: Record<string, RouteCase> = {
       permission: "members:manage",
       params: async (id) => ({ invitationId: await pendingInvitation(id) }),
     },
+  "GET /organizations/{organizationId}/projects": {
+    permission: "registry:read",
+  },
+  "POST /organizations/{organizationId}/projects": {
+    permission: "registry:write",
+    body: () => ({ name: "Project", slug: `project-${++sequence}` }),
+  },
+  "GET /organizations/{organizationId}/projects/{projectId}": {
+    permission: "registry:read",
+    params: async (id) => ({ projectId: await newProject(id) }),
+  },
+  "PATCH /organizations/{organizationId}/projects/{projectId}": {
+    permission: "registry:write",
+    body: () => ({ name: "Renamed project" }),
+    params: async (id) => ({ projectId: await newProject(id) }),
+  },
+  "GET /organizations/{organizationId}/systems": {
+    permission: "registry:read",
+  },
+  "POST /organizations/{organizationId}/systems": {
+    permission: "registry:write",
+    // The parent project is in the body, so the cross-tenant test below also covers it.
+    body: ({ projectId }) => ({
+      projectId,
+      name: "System",
+      slug: `system-${++sequence}`,
+    }),
+    params: async (id) => ({ projectId: await newProject(id) }),
+  },
+  "GET /organizations/{organizationId}/systems/{systemId}": {
+    permission: "registry:read",
+    params: async (id) => ({ systemId: await newSystem(id) }),
+  },
+  "PATCH /organizations/{organizationId}/systems/{systemId}": {
+    permission: "registry:write",
+    body: () => ({ name: "Renamed system" }),
+    params: async (id) => ({ systemId: await newSystem(id) }),
+  },
 };
 
 const ROLES: Role[] = [
@@ -93,7 +131,7 @@ async function call(
     /\{(\w+)\}/g,
     (_match, name: string) => values[name as keyof typeof values] ?? "",
   );
-  return api.send(user, method, path, routeCase?.body?.());
+  return api.send(user, method, path, routeCase?.body?.(values));
 }
 
 async function membershipOf(organization: string, user: User): Promise<string> {
@@ -111,6 +149,27 @@ async function pendingInvitation(organization: string): Promise<string> {
      FROM memberships WHERE tenant_id = $1 AND role = 'owner' LIMIT 1
      RETURNING id`,
     [organization, `pending-${++sequence}@example.test`],
+  );
+  return row?.id ?? "";
+}
+
+async function newProject(organization: string): Promise<string> {
+  const [row] = await api.sql<{ id: string }>(
+    "INSERT INTO projects (tenant_id, name, slug) VALUES ($1, 'Project', $2) RETURNING id",
+    [organization, `seeded-project-${++sequence}`],
+  );
+  return row?.id ?? "";
+}
+
+async function newSystem(organization: string): Promise<string> {
+  const [row] = await api.sql<{ id: string }>(
+    `INSERT INTO systems (tenant_id, project_id, name, slug)
+     VALUES ($1, $2, 'System', $3) RETURNING id`,
+    [
+      organization,
+      await newProject(organization),
+      `seeded-system-${++sequence}`,
+    ],
   );
   return row?.id ?? "";
 }
@@ -202,7 +261,9 @@ async function snapshot() {
       (SELECT json_agg(o) FROM organizations o WHERE id = $1),
       (SELECT json_agg(m ORDER BY m.id) FROM memberships m WHERE tenant_id = $1),
       (SELECT count(*) FROM audit_events WHERE tenant_id = $1),
-      (SELECT json_agg(i ORDER BY i.id) FROM invitations i WHERE tenant_id = $1)
+      (SELECT json_agg(i ORDER BY i.id) FROM invitations i WHERE tenant_id = $1),
+      (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE tenant_id = $1),
+      (SELECT json_agg(s ORDER BY s.id) FROM systems s WHERE tenant_id = $1)
     ) AS data`,
     [organizationId],
   );

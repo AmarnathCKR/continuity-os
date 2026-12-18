@@ -37,13 +37,13 @@ export const organization = z
   });
 
 // Control characters are invisible, and PostgreSQL cannot store NUL.
-const name = z
+export const name = z
   .string()
   .trim()
   .min(1)
   .max(100)
   .regex(/^\P{Cc}*$/u);
-const slug = z
+export const slug = z
   .string()
   .max(63)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);

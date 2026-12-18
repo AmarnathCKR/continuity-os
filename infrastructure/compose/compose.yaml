@@ -28,6 +28,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      # Checks every second while starting, so `--wait` returns as soon as PostgreSQL is ready.
+      start_period: 30s
+      start_interval: 1s
     mem_limit: 512m
     restart: unless-stopped
 
