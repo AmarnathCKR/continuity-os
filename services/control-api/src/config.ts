@@ -47,6 +47,7 @@ const configSchema = z.object({
   OIDC_AUDIENCE: z.string().min(1),
   OIDC_CLIENT_ID: z.string().min(1),
   CURSOR_SIGNING_KEY: z.string().min(32),
+  IDEMPOTENCY_KEY_RETENTION_HOURS: z.coerce.number().int().min(1).max(720),
   OTEL_TRACES_EXPORTER: exporter.default("none"),
   OTEL_METRICS_EXPORTER: exporter.default("none"),
 });

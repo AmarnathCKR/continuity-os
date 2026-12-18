@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Role } from "../src/database-schema.ts";
 import { AppError } from "../src/errors.ts";
 import { resolveUser } from "../src/modules/users/users.ts";
@@ -32,12 +33,16 @@ export async function createTestApi() {
     method: string,
     path: string,
     payload?: object,
+    headers: Record<string, string> = {},
   ) => {
     const response = await testApp.app.inject({
       method: method as "GET",
       url: `/api/v1${path}`,
       headers: {
         authorization: `Bearer ${typeof user === "string" ? user : user.name}`,
+        // A new key for every request, unless a test sets one.
+        ...(method === "POST" && { "idempotency-key": randomUUID() }),
+        ...headers,
       },
       ...(payload && { payload }),
     });
@@ -45,6 +50,7 @@ export async function createTestApi() {
       status: response.statusCode,
       body: response.json(),
       requestId: response.headers["x-request-id"],
+      replayed: response.headers["idempotent-replayed"] === "true",
     };
   };
 

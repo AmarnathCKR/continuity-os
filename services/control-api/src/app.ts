@@ -26,6 +26,7 @@ import type { Config } from "./config.ts";
 import type { TenantDatabase } from "./database.ts";
 import { AppError, toAppError } from "./errors.ts";
 import { HttpTelemetry } from "./http-telemetry.ts";
+import { Idempotency } from "./idempotency.ts";
 import { createLoggerOptions, SafeLogController } from "./logging.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerOrganizationRoutes } from "./modules/organizations/routes.ts";
@@ -152,6 +153,7 @@ export async function buildApp(options: {
         registerOrganizationRoutes(scope as App, {
           database: dependencies.database,
           cursors: new CursorSigner(config.CURSOR_SIGNING_KEY),
+          idempotency: new Idempotency(config.IDEMPOTENCY_KEY_RETENTION_HOURS),
         });
       });
     },

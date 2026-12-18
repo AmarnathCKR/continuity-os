@@ -1,8 +1,9 @@
 import type { Actor } from "../../audit.ts";
 import { recordAudit } from "../../audit.ts";
 import { authorizeRead, authorizeWrite } from "../../auth/authorization.ts";
-import type { TenantDatabase } from "../../database.ts";
+import type { TenantDatabase, Tx } from "../../database.ts";
 import type { Role } from "../../database-schema.ts";
+import type { Idempotency, Result } from "../../idempotency.ts";
 import { type CursorSigner, toPage } from "../../pagination.ts";
 
 export interface Organization {
@@ -44,30 +45,49 @@ const toOrganization = (row: Row, role: Role): Organization => ({
   updatedAt: row.updated_at.toISOString(),
 });
 
-/** Creates the organization with the caller as its first owner. */
+/** Creates the organization with the caller as its first owner. A retry returns the first result. */
 export function createOrganization(
   database: TenantDatabase,
+  idempotency: Idempotency,
   actor: Actor,
   input: { name: string; slug: string },
+  key: string,
+): Promise<Result<Organization>> {
+  return database.withNewTenant(actor, (tx, tenantId) =>
+    idempotency.run(
+      tx,
+      { userId: actor.userId },
+      { key, operation: "createOrganization", input },
+      async () => ({
+        status: 201,
+        body: await insertOrganization(tx, actor, input, tenantId),
+      }),
+    ),
+  );
+}
+
+async function insertOrganization(
+  tx: Tx,
+  actor: Actor,
+  input: { name: string; slug: string },
+  tenantId: string,
 ): Promise<Organization> {
-  return database.withNewTenant(actor, async (tx, tenantId) => {
-    const row = await tx
-      .insertInto("organizations")
-      .values({ id: tenantId, name: input.name, slug: input.slug })
-      .returning(COLUMNS)
-      .executeTakeFirstOrThrow();
-    await tx
-      .insertInto("memberships")
-      .values({ tenant_id: tenantId, user_id: actor.userId, role: "owner" })
-      .execute();
-    await recordAudit(tx, actor, {
-      tenantId,
-      action: "organization.created",
-      resourceType: "organization",
-      resourceId: tenantId,
-    });
-    return toOrganization(row, "owner");
+  const row = await tx
+    .insertInto("organizations")
+    .values({ id: tenantId, name: input.name, slug: input.slug })
+    .returning(COLUMNS)
+    .executeTakeFirstOrThrow();
+  await tx
+    .insertInto("memberships")
+    .values({ tenant_id: tenantId, user_id: actor.userId, role: "owner" })
+    .execute();
+  await recordAudit(tx, actor, {
+    tenantId,
+    action: "organization.created",
+    resourceType: "organization",
+    resourceId: tenantId,
   });
+  return toOrganization(row, "owner");
 }
 
 export function getOrganization(
