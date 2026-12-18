@@ -8,7 +8,7 @@
     "start": "node src/main.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test \"src/**/*.test.ts\"",
-    "test:integration": "node --test --test-timeout=60000 \"integration/**/*.test.ts\"",
+    "test:integration": "node --test --test-concurrency=4 --test-timeout=60000 \"integration/**/*.test.ts\"",
     "test:keycloak": "node --test --test-timeout=60000 \"integration-keycloak/**/*.test.ts\"",
     "migrate": "node scripts/migrate.ts",
     "openapi": "node scripts/openapi.ts",
