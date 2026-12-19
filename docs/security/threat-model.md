@@ -12,9 +12,9 @@ Skeleton. Each milestone fills in the rows it affects. "Planned" means no protec
 | Invitation claimed by changing one's email | Keycloak marks a changed email unverified; only verified emails are stored | 1 | Active and tested against Keycloak |
 | One organization exhausts shared capacity | Registered services limited per organization, counted under the organization lock | 1 | Active for services; other limits arrive with their features |
 | Misused database credentials | Separate bootstrap, migration and runtime roles; API startup check | 1 | Active |
-| Token theft from the browser | Tokens kept on the console server ([ADR-0005](../adr/0005-authentication-and-browser-sessions.md)) | 1 | Planned |
-| Session fixation or theft | New session ID at sign-in; `Secure`, `HttpOnly`, `SameSite=Strict` cookie; idle and absolute limits | 1 | Planned |
-| Cross-site request forgery | Exact `Origin` check plus session-bound CSRF token | 1 | Planned |
+| Token theft from the browser | Tokens kept on the console server, encrypted in Redis ([ADR-0005](../adr/0005-authentication-and-browser-sessions.md)); content security policy with a nonce | 1 | Active. A browser test finds no token in storage, page source, bundles or URLs. Injected scripts could still send requests as the user |
+| Session fixation or theft | New session ID at sign-in; `Secure`, `HttpOnly`, `SameSite=Strict` cookie; idle and absolute limits | 1 | Active. Local traffic is plain HTTP, so a shared environment needs HTTPS |
+| Cross-site request forgery | Exact `Origin` check plus session-bound CSRF token | 1 | Active, including from another `localhost` port |
 | Forged or misused access token | Signature, algorithm, issuer, audience, authorized party and expiry checks | 1 | Active. A stolen token still works until it expires, at most 5 minutes |
 | Account takeover through a reused email | Users matched by issuer and subject, never by email | 1 | Active |
 | Public sign-in client misused | Confidential client, PKCE S256, single-use refresh tokens | 1 | Active in the local realm |

@@ -11,7 +11,7 @@ experiments.
 > **Status: Milestone 1, control plane, in progress.** The control API verifies sign-in tokens, keeps
 > organizations apart in the database, and manages organizations with role permissions and audit
 > records, members and invitations, and registers projects, systems, environments and services. The
-> web console is not built yet.
+> web console signs users in and keeps their tokens on its server; its pages are not built yet.
 
 ## Quick start
 
@@ -25,9 +25,10 @@ make migrate    # create the database tables
 make keycloak-bootstrap   # create the local test users
 make check      # hygiene, policy, lint, type, unit and API document checks
 make api        # run the control API on http://127.0.0.1:8080
+make console    # run the web console on http://localhost:3000 (Chrome or Firefox)
 ```
 
-Run `make test-integration` for the database tests. Already have an older local setup? Run
+Run `make test-integration` for the database tests and `make test-console` for the sign-in tests. Already have an older local setup? Run
 `make setup db-bootstrap migrate keycloak-bootstrap` once. It keeps your data.
 
 The local test users are `alice`, `bob` and `carol`. They share `DEV_USER_PASSWORD` from `.env`.

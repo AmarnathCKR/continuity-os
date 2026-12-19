@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { readRootEnv } from "../scripts/root-env.ts";
+import { readRootEnv } from "../../../scripts/root-env.ts";
 
 export const keycloak = readRootEnv([
   "OIDC_ISSUER_URL",

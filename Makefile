@@ -4,6 +4,7 @@ COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
 	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
+	console test-console test-browser \
 	openapi-check lint format typecheck test policy hygiene security check
 
 help: ## List commands
@@ -57,6 +58,16 @@ test-keycloak: ## Check sign-in and tokens against the local Keycloak
 
 api: ## Run the control API and restart it on changes
 	$(PNPM) --filter @continuityos/control-api dev
+
+console: ## Run the web console on http://localhost:3000 and reload on changes
+	$(PNPM) --filter @continuityos/console dev
+
+test-console: ## Check console sessions against the local Redis and Keycloak
+	$(PNPM) --filter @continuityos/console test:integration
+
+test-browser: ## Build the console and check sign-in in Chromium, Firefox and WebKit
+	$(PNPM) --filter @continuityos/console build
+	$(PNPM) --filter @continuityos/console test:browser
 
 openapi: ## Regenerate docs/api/openapi.json from the control API
 	$(PNPM) --filter @continuityos/control-api openapi

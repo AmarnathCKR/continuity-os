@@ -1,5 +1,5 @@
+import { readRootEnv } from "../../../scripts/root-env.ts";
 import { migrate } from "./migrations.ts";
-import { readRootEnv } from "./root-env.ts";
 
 const direction = process.argv[2] ?? "up";
 const url = readRootEnv(["DATABASE_MIGRATOR_URL"]).DATABASE_MIGRATOR_URL;
