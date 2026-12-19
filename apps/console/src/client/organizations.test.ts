@@ -20,6 +20,8 @@ test("every organization's cache key starts with that organization", () => {
     keys.system(A, "s"),
     keys.environments(A, "s"),
     keys.services(A, "s"),
+    keys.members(A),
+    keys.invitations(A),
   ];
   for (const key of all) expect(key.slice(0, 2)).toEqual(["organizations", A]);
   expect(new Set(all.map((key) => JSON.stringify(key))).size).toBe(all.length);

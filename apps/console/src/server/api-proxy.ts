@@ -155,7 +155,7 @@ export async function forwardToApi(
 }
 
 /** Reads a whole body, or stops as soon as it exceeds `limit`, whatever Content-Length claims. */
-async function readLimited(
+export async function readLimited(
   stream: ReadableStream<Uint8Array> | null,
   limit: number,
 ): Promise<ArrayBuffer | "too-large"> {

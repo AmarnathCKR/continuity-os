@@ -42,15 +42,20 @@ export function useUser(): SignedInUser {
   return user;
 }
 
-/** Renders its children only for a signed-in user; otherwise offers sign-in. */
-export function RequireSession({ children }: { children: ReactNode }) {
-  const session = useQuery({
+/** Whether someone is signed in, for pages that also serve signed-out visitors. */
+export function useSession() {
+  return useQuery({
     queryKey: keys.session,
     queryFn: ({ signal }) => fetchSession(signal),
     // Checked again when the window regains focus, so that a sign-out or a different user in
     // another tab shows here too.
     staleTime: 60_000,
   });
+}
+
+/** Renders its children only for a signed-in user; otherwise offers sign-in. */
+export function RequireSession({ children }: { children: ReactNode }) {
+  const session = useSession();
   if (session.isPending) return <Loading label="Checking your session…" />;
   if (session.isError)
     return (

@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 to 10 are done. Task 11 ships as two pull requests; 11a is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 to 10 are done. Task 11 ships as two pull requests: 11a is merged and 11b is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.

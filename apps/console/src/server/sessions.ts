@@ -59,6 +59,11 @@ export interface LoginRecord {
    * from an identity provider on another site does not carry it.
    */
   readonly previousSession: string | null;
+  /**
+   * An invitation token to accept once signed in (ADR-0005, invitation links). It is kept here, in
+   * the encrypted record, so that it never reaches browser storage or an address.
+   */
+  readonly invitation: string | null;
 }
 
 export type SessionLookup =
@@ -68,6 +73,8 @@ export type SessionLookup =
   | { readonly status: "ended" };
 
 const LOGIN_TTL_MS = 10 * 60_000;
+/** The form of an invitation token: 256 random bits in base64url, as the API issues them. */
+export const INVITATION_TOKEN = /^[\w-]{43}$/;
 
 /**
  * Sessions and sign-in attempts in Redis (ADR-0005). Keys are hashes of the browser's secrets, so
@@ -236,6 +243,11 @@ export class SessionStore {
         typeof parsed.previousSession === "string" &&
         /^[\w-]{43}$/.test(parsed.previousSession)
           ? parsed.previousSession
+          : null,
+      invitation:
+        typeof parsed.invitation === "string" &&
+        INVITATION_TOKEN.test(parsed.invitation)
+          ? parsed.invitation
           : null,
     };
   }

@@ -129,6 +129,18 @@ The page reads the token from the URL fragment, removes it from the address bar 
 to the BFF. If sign-in is needed, the BFF keeps it encrypted in the login record. It is never placed in
 browser storage.
 
+Implementation notes (task 11b, 2026-12-19):
+
+- A signed-in user accepts through the API proxy, with the usual Origin and CSRF checks. A signed-out
+  user's page posts the token in a form to `POST /auth/invitation`, which checks the exact Origin.
+  After sign-in, the BFF accepts it with the new access token and opens the organization.
+- `/invitations/accept` sends `Referrer-Policy: same-origin` instead of `no-referrer`. Under
+  `no-referrer`, browsers send `Origin: null` with a form post, which the Origin check refuses. The
+  fragment is never part of a referrer, and nothing on that page leaves the origin.
+- `POST /auth/invitation` answers with the script-free continuation page rather than a redirect.
+  Chromium applies the form page's `form-action 'self'` to redirects after a form post, and would
+  refuse the one to the identity provider.
+
 ### Sign-out
 
 Delete the Redis session, clear the cookie, ask Keycloak to revoke the refresh token, then redirect to

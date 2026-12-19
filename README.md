@@ -12,7 +12,7 @@ experiments.
 > organizations apart in the database, and manages organizations with role permissions and audit
 > records, members and invitations, and registers projects, systems, environments and services. The
 > web console signs users in, keeps their tokens on its server, and has pages to set up organizations
-> and register projects, systems, environments and services. Member pages are not built yet.
+> and register projects, systems, environments and services, and to manage members and invitations.
 
 ## Quick start
 
