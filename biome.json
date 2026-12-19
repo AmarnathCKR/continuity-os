@@ -7,7 +7,12 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!**/*.md", "!docs/api/openapi.json"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!docs/api/openapi.json",
+      "!**/*.generated.ts"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -17,6 +22,11 @@
     "enabled": true,
     "rules": {
       "preset": "recommended"
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   },
   "javascript": {

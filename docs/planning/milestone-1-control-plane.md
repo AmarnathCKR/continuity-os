@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 to 09 are done, and task 10 is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 to 10 are done. Task 11 ships as two pull requests; 11a is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -194,6 +194,9 @@ No application data exists yet. Until Milestone 1 ships, revert the pull request
   pending invitations; sessions end after 30 idle minutes or 10 hours.
 
 - Organization slugs are not globally unique (decided before task 03).
+- Task 11 builds pages with Tailwind CSS and native HTML controls, with no component library until a
+  widget needs one. It ships as 11a (API client, organization setup and switcher, projects, system
+  detail) and 11b (members, invitations and invitation links), decided on 2026-12-19.
 - Local sign-in must work in Chrome and Firefox (U7, settled in task 10). Safari refuses `__Host-`
   cookies on `http://localhost`, so it needs HTTPS; the cookies keep their prefix, and a browser test
   checks that sign-in fails safely there.

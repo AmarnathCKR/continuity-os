@@ -69,11 +69,13 @@ test-browser: ## Build the console and check sign-in in Chromium, Firefox and We
 	$(PNPM) --filter @continuityos/console build
 	$(PNPM) --filter @continuityos/console test:browser
 
-openapi: ## Regenerate docs/api/openapi.json from the control API
+openapi: ## Regenerate docs/api/openapi.json and the console's API client from the control API
 	$(PNPM) --filter @continuityos/control-api openapi
+	$(PNPM) --filter @continuityos/api-client generate
 
-openapi-check: ## Fail if docs/api/openapi.json is out of date
+openapi-check: ## Fail if docs/api/openapi.json or the API client is out of date
 	$(PNPM) --filter @continuityos/control-api openapi:check
+	$(PNPM) --filter @continuityos/api-client generate:check
 
 lint: ## Lint and check formatting
 	$(PNPM) lint

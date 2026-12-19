@@ -41,7 +41,10 @@ flowchart LR
 - **Sign-in:** the console server signs users in with Keycloak and keeps their tokens in Redis,
   encrypted. The browser holds only a session cookie and calls the API through the console, which
   refreshes tokens and checks CSRF on changes. The API verifies the access tokens and creates a user
-  on their first request; `GET /api/v1/me` returns that user. The console has no pages beyond
-  showing who is signed in.
+  on their first request; `GET /api/v1/me` returns that user.
+- **Console pages:** users create and switch organizations and register projects, systems,
+  environments and services. Pages load data in the browser through the console server, with types
+  generated from the OpenAPI document. Cached data is keyed by organization and dropped when the user
+  leaves it. Member pages are not built yet.
 
 Application services run on the host during development and connect through `localhost`.

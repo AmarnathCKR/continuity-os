@@ -13,6 +13,8 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
+    "@continuityos/api-client": "workspace:*",
+    "@tanstack/react-query": "5.108.7",
     "next": "16.5.3",
     "openid-client": "6.9.1",
     "react": "19.3.1",
@@ -22,8 +24,10 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@tailwindcss/postcss": "4.3.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
     "vitest": "5.1.2"
   }
 }

@@ -17,8 +17,8 @@ Run from the repository root.
 | `make migrate`, `make migrate-down` | Apply all migrations, or undo the latest |
 | `make test-integration` | Database tests; needs `make infra-up` or `make db-bootstrap` first |
 | `make test-keycloak` | Real sign-in against the local Keycloak. Not run in CI; needs `make keycloak-bootstrap` first |
-| `make openapi` | Regenerate [openapi.json](../../docs/api/openapi.json) after changing a route |
-| `make check` | All checks, including a stale `openapi.json` |
+| `make openapi` | Regenerate [openapi.json](../../docs/api/openapi.json) and the console's [API client](../../packages/api-client) after changing a route |
+| `make check` | All checks, including a stale `openapi.json` or API client |
 
 ## Layout
 

@@ -1,0 +1,329 @@
+import { randomUUID } from "node:crypto";
+import {
+  type ApiErrorBody,
+  type Environment,
+  OPERATIONS,
+  type OperationId,
+  type Organization,
+  type Project,
+  type Service,
+  type System,
+} from "@continuityos/api-client";
+import type { Page, Route } from "@playwright/test";
+
+/**
+ * A stand-in for the console server's session and API routes, inside the browser test. Answers are
+ * typed with the generated API types, so they cannot drift from docs/api/openapi.json. Used for
+ * states that the real API cannot be made to show on demand: slow, failing or refused requests.
+ */
+export interface RecordedCall {
+  readonly operation: OperationId;
+  readonly path: Record<string, string>;
+  readonly query: URLSearchParams;
+  readonly headers: Record<string, string>;
+  readonly body: unknown;
+}
+
+type Reply =
+  { readonly status: number; readonly json?: unknown } | "abort" | "hold";
+
+export const CSRF_TOKEN = "csrf-token-for-tests";
+
+const ROUTES = (Object.keys(OPERATIONS) as OperationId[]).map((operation) => {
+  const { method, path } = OPERATIONS[operation];
+  const names: string[] = [];
+  const pattern = new RegExp(
+    `^${path.replaceAll(/\{(\w+)\}/g, (_, name: string) => {
+      names.push(name);
+      return "([^/]+)";
+    })}$`,
+  );
+  return { operation, method, pattern, names };
+});
+
+const now = "2026-12-19T09:00:00.000Z";
+
+export class FakeApi {
+  signedIn = true;
+  /** Changes when the session is replaced, as by signing in again in another tab. */
+  csrfToken = CSRF_TOKEN;
+  readonly organizations: Organization[] = [];
+  readonly projects: Project[] = [];
+  readonly systems: System[] = [];
+  readonly environments: Environment[] = [];
+  readonly services: Service[] = [];
+  readonly calls: RecordedCall[] = [];
+  /** Requests answered differently, once each, in order. */
+  readonly #overrides: {
+    operation: OperationId;
+    organizationId?: string;
+    reply: Reply;
+  }[] = [];
+  readonly #held: (() => void)[] = [];
+  /** organizationId for every project, system, environment and service. */
+  readonly #owner = new Map<string, string>();
+
+  addOrganization(name: string, role: Organization["role"] = "owner") {
+    const organization: Organization = {
+      id: randomUUID(),
+      name,
+      slug: name.toLowerCase().replaceAll(/\W+/g, "-"),
+      status: "active",
+      role,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.organizations.push(organization);
+    return organization;
+  }
+
+  addProject(organizationId: string, name: string) {
+    const project: Project = {
+      id: randomUUID(),
+      name,
+      slug: name.toLowerCase().replaceAll(/\W+/g, "-"),
+      description: null,
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.projects.push(project);
+    this.#owner.set(project.id, organizationId);
+    return project;
+  }
+
+  addSystem(organizationId: string, projectId: string, name: string) {
+    const system: System = {
+      id: randomUUID(),
+      projectId,
+      name,
+      slug: name.toLowerCase().replaceAll(/\W+/g, "-"),
+      owner: null,
+      tags: [],
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.systems.push(system);
+    this.#owner.set(system.id, organizationId);
+    return system;
+  }
+
+  /** The next matching request gets this reply instead of the normal one. */
+  override(operation: OperationId, reply: Reply, organizationId?: string) {
+    this.#overrides.push({
+      operation,
+      reply,
+      ...(organizationId && { organizationId }),
+    });
+  }
+
+  /**
+   * Lets every held request continue normally. Waits until at least one is held, because a page can
+   * show its loading state before its request reaches this stand-in.
+   */
+  async release() {
+    for (let waited = 0; this.#held.length === 0; waited += 20) {
+      if (waited > 5_000) throw new Error("No request is being held");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    for (const resume of this.#held.splice(0)) resume();
+  }
+
+  callsTo(operation: OperationId) {
+    return this.calls.filter((call) => call.operation === operation);
+  }
+
+  async install(page: Page) {
+    await page.route("**/auth/session", (route) =>
+      route.fulfill({
+        json: this.signedIn
+          ? {
+              signedIn: true,
+              user: { name: "Alice Example", email: "alice@example.test" },
+              csrfToken: this.csrfToken,
+            }
+          : { signedIn: false },
+      }),
+    );
+    await page.route("**/api/v1/**", (route) => this.#handle(route));
+  }
+
+  async #handle(route: Route) {
+    const request = route.request();
+    const url = new URL(request.url());
+    const match = ROUTES.map((candidate) => ({
+      candidate,
+      values: candidate.pattern.exec(url.pathname),
+    })).find(
+      ({ candidate, values }) =>
+        values && candidate.method === request.method(),
+    );
+    if (!match?.values)
+      return route.fulfill(error(404, "NOT_FOUND", "No such operation."));
+    const path = Object.fromEntries(
+      match.candidate.names.map((name, index) => [
+        name,
+        match.values?.[index + 1] ?? "",
+      ]),
+    );
+    const call: RecordedCall = {
+      operation: match.candidate.operation,
+      path,
+      query: url.searchParams,
+      headers: request.headers(),
+      body: request.postDataJSON() as unknown,
+    };
+    this.calls.push(call);
+
+    // Like the console server, check the session and CSRF token before anything else.
+    if (!this.signedIn)
+      return route.fulfill(
+        error(401, "UNAUTHENTICATED", "Sign in to continue."),
+      );
+    if (
+      request.method() !== "GET" &&
+      call.headers["x-csrf-token"] !== this.csrfToken
+    )
+      return route.fulfill(
+        error(
+          403,
+          "CSRF_CHECK_FAILED",
+          "The request did not come from the console.",
+        ),
+      );
+
+    const index = this.#overrides.findIndex(
+      (item) =>
+        item.operation === call.operation &&
+        (!item.organizationId || item.organizationId === path.organizationId),
+    );
+    const override =
+      index >= 0 ? this.#overrides.splice(index, 1)[0]?.reply : undefined;
+    if (override === "abort") return route.abort("failed");
+    if (override === "hold")
+      await new Promise<void>((resume) => this.#held.push(resume));
+    else if (override) return route.fulfill(override);
+
+    const reply = this.#answer(call);
+    // The browser may have cancelled a held request meanwhile; then there is no one to answer.
+    await route.fulfill(reply).catch(() => {});
+  }
+
+  #answer(call: RecordedCall): { status: number; json: unknown } {
+    const org = call.path.organizationId ?? "";
+    const owned = <T extends { id: string }>(items: T[]) =>
+      items.filter((item) => this.#owner.get(item.id) === org);
+    const page = <T>(items: T[]) => ({
+      status: 200,
+      json: { items, nextCursor: null },
+    });
+    const found = <T>(item: T | undefined) =>
+      item
+        ? { status: 200, json: item }
+        : error(404, "NOT_FOUND", "Not found.");
+    const body = call.body as Record<string, unknown>;
+
+    switch (call.operation) {
+      case "listMyOrganizations":
+        return page(this.organizations);
+      case "getOrganization":
+        return found(this.organizations.find((item) => item.id === org));
+      case "createOrganization": {
+        const created = this.addOrganization(String(body.name));
+        return { status: 201, json: { ...created, slug: body.slug } };
+      }
+      case "listProjects":
+        return page(owned(this.projects));
+      case "getProject":
+        return found(
+          owned(this.projects).find((item) => item.id === call.path.projectId),
+        );
+      case "createProject":
+        return { status: 201, json: this.addProject(org, String(body.name)) };
+      case "listSystems":
+        return page(
+          owned(this.systems).filter(
+            (item) => item.projectId === call.query.get("projectId"),
+          ),
+        );
+      case "getSystem":
+        return found(
+          owned(this.systems).find((item) => item.id === call.path.systemId),
+        );
+      case "createSystem": {
+        const system = this.addSystem(
+          org,
+          String(body.projectId),
+          String(body.name),
+        );
+        Object.assign(system, { owner: body.owner, tags: body.tags });
+        return { status: 201, json: system };
+      }
+      case "listEnvironments":
+        return page(
+          owned(this.environments).filter(
+            (item) => item.systemId === call.query.get("systemId"),
+          ),
+        );
+      case "createEnvironment": {
+        const environment: Environment = {
+          id: randomUUID(),
+          systemId: String(body.systemId),
+          name: String(body.name),
+          kind: body.kind as Environment["kind"],
+          regionLabel: (body.regionLabel as string | undefined) ?? null,
+          status: "active",
+          createdAt: now,
+          updatedAt: now,
+        };
+        this.environments.push(environment);
+        this.#owner.set(environment.id, org);
+        return { status: 201, json: environment };
+      }
+      case "listServices":
+        return page(
+          owned(this.services).filter(
+            (item) => item.systemId === call.query.get("systemId"),
+          ),
+        );
+      case "createService": {
+        const service: Service = {
+          id: randomUUID(),
+          systemId: String(body.systemId),
+          name: String(body.name),
+          owner: (body.owner as string | null) ?? null,
+          tags: (body.tags as string[]) ?? [],
+          environmentIds: (body.environmentIds as string[]) ?? [],
+          status: "active",
+          createdAt: now,
+          updatedAt: now,
+        };
+        this.services.push(service);
+        this.#owner.set(service.id, org);
+        return { status: 201, json: service };
+      }
+      default:
+        return error(404, "NOT_FOUND", "Not offered by the fake API.");
+    }
+  }
+}
+
+export function error(
+  status: number,
+  code: string,
+  message: string,
+  details?: ApiErrorBody["details"],
+): { status: number; json: { error: ApiErrorBody } } {
+  return {
+    status,
+    json: {
+      error: {
+        code,
+        message,
+        requestId: randomUUID(),
+        ...(details && { details }),
+      },
+    },
+  };
+}

@@ -4,8 +4,9 @@ Next.js web console and its server, which acts as the backend for frontend (BFF)
 only a session cookie, and the server keeps the tokens. Design:
 [ADR-0005](../../docs/adr/0005-authentication-and-browser-sessions.md).
 
-_Status: sign-in, sessions, sign-out and the API proxy exist. The home page only shows who is signed
-in. Organization, member and registry pages arrive in task 11._
+_Status: sign-in, sessions, sign-out and the API proxy exist. Pages cover organization setup and
+switching, projects, systems, environments and services. Member and invitation pages arrive in
+task 11b. Archiving and editing are not offered yet._
 
 ## Commands
 
@@ -13,9 +14,9 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 
 | Command | Purpose |
 |---|---|
-| `make console` | Run on <http://localhost:3000> and reload on changes. Needs `make api` for API calls |
+| `make console` | Run on <http://localhost:3000> and reload on changes. Needs `make api` and `make migrate` for the pages |
 | `make test-console` | Sign-in, refresh, sign-out and outage tests against the local Redis and Keycloak |
-| `make test-browser` | Build, then sign in and out in Chromium, Firefox and WebKit. Run `pnpm --filter @continuityos/console exec playwright install` once first |
+| `make test-browser` | Build, then sign in and out in Chromium, Firefox and WebKit, and check the pages in Chromium against a stand-in API. Run `pnpm --filter @continuityos/console exec playwright install` once first |
 | `make check` | Includes the console's type checks and unit tests |
 
 ## Layout
@@ -32,9 +33,19 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 | `src/server/redis.ts`, `runtime.ts` | Redis connection and the server's single BFF instance |
 | `src/proxy.ts` | Content security policy with a nonce for each page |
 | `src/app/auth/*`, `src/app/api/v1/[...path]` | Next.js routes; each only calls the BFF |
+| `src/app/page.tsx`, `src/app/organizations/**` | Page routes; each renders a view |
+| `src/app/providers.tsx` | TanStack Query client; ends the session on a 401 and forgets all cached data |
+| `src/client/api.ts` | Calls the API through the BFF by `operationId`; adds the CSRF token and idempotency key |
+| `src/client/query-keys.ts` | Every cache key. Organization data starts with `["organizations", id]` |
+| `src/client/organizations.ts` | Cancels and removes an organization's cached data when the user leaves it |
+| `src/client/session.tsx` | `RequireSession`, the signed-in user, the CSRF token and sign-out |
+| `src/client/idempotency.ts`, `paging.ts`, `registry.ts`, `route.ts` | Idempotency keys, cursor paging, role and kind lists, address parameters |
+| `src/views/` | One component per page, plus the header and organization shell |
+| `src/components/` | Page states, form fields, badges and layout pieces |
 | `scripts/next.ts` | Starts Next.js with only the declared settings and telemetry off |
 | `integration/` | Tests against the real Redis and Keycloak |
-| `e2e/` | Browser tests |
+| `e2e/sign-in.spec.ts` | Browser tests of the real sign-in |
+| `e2e/pages.spec.ts`, `e2e/fake-api.ts` | Page tests against a stand-in API typed from the OpenAPI document |
 
 ## Rules for new code
 
@@ -50,6 +61,21 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 - **Logs:** event names and known fields only. Never tokens, cookies, URLs or error messages.
 - **Session writes:** only a refresh rewrites a session, through `SessionStore.replace` with its lock
   owner. Redis refuses the write once that lock has expired or passed to another request.
+- **Organization data:** build every cache key with `keys` in `query-keys.ts`, so it starts with the
+  organization ID. `LeaveOrganizationOnNavigation` cancels and removes an organization's data when
+  the address leaves it, whether by the switcher, a link or the back button. Navigate with Next.js's
+  `Link` or router, never a plain `<a>` inside the console.
+- **Creations:** take the key from `useIdempotencyKey`. Reset it after success and whenever the input
+  changes; keep it for a retry of the same input.
+- **Changes:** `callApi`'s types require the CSRF token for every method but GET, and an
+  idempotency key wherever the OpenAPI document declares the header. A refused CSRF check fetches the
+  session again, so the next try uses the current token.
+- **Roles:** `canWriteRegistry` only decides what the console offers. The API decides what is
+  allowed, and every page also handles 403.
+- **Pages:** each list and detail shows loading, empty, error (with the request ID and a retry),
+  permission-denied and not-found states. Use native controls (`<select>`, `<details>`, `<dialog>`),
+  which already work by keyboard; add a primitives library only for a widget they cannot provide.
+- **API calls:** go through `callApi` with an `operationId`. Never write an API path by hand.
 - **Failures:** if Redis or Keycloak cannot answer, deny with 503. Never treat a request as signed in.
 
 ## Browser support for local development
@@ -64,6 +90,11 @@ The cookies keep the `__Host-Http-` prefix everywhere, as ADR-0005 requires; the
 for development. Use Chrome or Firefox locally.
 
 ## Known limitations
+
+- A change of user in another tab is noticed by name and email, because `/auth/session` returns no
+  user ID. Two accounts with the same name and email would not be told apart.
+- After the last page of a list loads, the "Load more" button disappears and keyboard focus returns
+  to the page.
 
 - Starting sign-in is not rate-limited. Each `GET /auth/login` stores a 10-minute record in Redis,
   so a request loop could fill memory and, under an eviction policy, end real sessions. The server

@@ -1,0 +1,28 @@
+/**
+ * Cache keys. Everything that belongs to an organization starts with ["organizations", id], so
+ * leaving an organization can cancel and remove all of it at once, and no two organizations can
+ * ever share an entry (task 11 acceptance).
+ */
+export const keys = {
+  session: ["session"] as const,
+  /** The switcher's first page. Invalidating it also invalidates the home page's full list. */
+  myOrganizations: ["me", "organizations"] as const,
+  myOrganizationPages: ["me", "organizations", "pages"] as const,
+  /** The prefix of everything cached for an organization. */
+  organization: (organizationId: string) =>
+    ["organizations", organizationId] as const,
+  organizationDetails: (organizationId: string) =>
+    ["organizations", organizationId, "details"] as const,
+  projects: (organizationId: string) =>
+    ["organizations", organizationId, "projects"] as const,
+  project: (organizationId: string, projectId: string) =>
+    ["organizations", organizationId, "project", projectId] as const,
+  systems: (organizationId: string, projectId: string) =>
+    ["organizations", organizationId, "systems", { projectId }] as const,
+  system: (organizationId: string, systemId: string) =>
+    ["organizations", organizationId, "system", systemId] as const,
+  environments: (organizationId: string, systemId: string) =>
+    ["organizations", organizationId, "environments", { systemId }] as const,
+  services: (organizationId: string, systemId: string) =>
+    ["organizations", organizationId, "services", { systemId }] as const,
+};
