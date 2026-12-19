@@ -1,10 +1,12 @@
-import { SessionStatus } from "./session-status.tsx";
+"use client";
+
+import { RequireSession } from "../client/session.tsx";
+import { HomeView } from "../views/home.tsx";
 
 export default function Home() {
   return (
-    <main>
-      <h1>ContinuityOS</h1>
-      <SessionStatus />
-    </main>
+    <RequireSession>
+      <HomeView />
+    </RequireSession>
   );
 }

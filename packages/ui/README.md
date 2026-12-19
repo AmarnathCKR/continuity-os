@@ -2,4 +2,5 @@
 
 Shared accessible UI components.
 
-_Status: not started. Arrives in Milestone 1._
+_Status: not started. The console's components live in `apps/console/src/components` until a second
+app needs them._
