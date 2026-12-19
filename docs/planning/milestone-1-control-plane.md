@@ -1,6 +1,6 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 to 08 are done, and task 09 is in review.
+Status: the gate below was met on 2026-12-17. Tasks 01 to 09 are done, and task 10 is in review.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.
@@ -178,7 +178,7 @@ Added by the task that first needs them, with placeholders in `.env.example`:
 | `CURSOR_SIGNING_KEY` | 05 |
 | `IDEMPOTENCY_KEY_RETENTION_HOURS` (24) | 06 |
 | `TENANT_MAX_REGISTERED_SERVICES` (100), already in `.env.example`, now read by the API | 09 |
-| `SESSION_ENCRYPTION_KEY`, idle and absolute limits | 10 |
+| `CONSOLE_URL`, `SESSION_ENCRYPTION_KEY`, `SESSION_IDLE_MINUTES` (30), `SESSION_ABSOLUTE_HOURS` (10); optional `SESSION_PREVIOUS_ENCRYPTION_KEY` during a key rotation | 10 |
 | `CONTROL_API_BASE_URL` replaces `NEXT_PUBLIC_API_BASE_URL`; `CORS_ALLOWED_ORIGINS` removed | 10 |
 
 ## Rollback
@@ -194,11 +194,10 @@ No application data exists yet. Until Milestone 1 ships, revert the pull request
   pending invitations; sessions end after 30 idle minutes or 10 hours.
 
 - Organization slugs are not globally unique (decided before task 03).
+- Local sign-in must work in Chrome and Firefox (U7, settled in task 10). Safari refuses `__Host-`
+  cookies on `http://localhost`, so it needs HTTPS; the cookies keep their prefix, and a browser test
+  checks that sign-in fails safely there.
 
 ## Unresolved decisions
 
-The proposed answer applies unless the repository owner decides otherwise.
-
-| # | Question | Proposed answer | Needed before |
-|---|---|---|---|
-| U7 | Which browsers must support local sign-in? | Chrome; test Firefox and Safari | 10 |
+None.

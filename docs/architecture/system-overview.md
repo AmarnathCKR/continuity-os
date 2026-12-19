@@ -38,7 +38,10 @@ flowchart LR
   different request is refused.
 - **Audit:** organization, member and registry changes write an audit record in the same
   transaction. Nothing can read them through the API yet.
-- **Sign-in:** the API verifies Keycloak access tokens and creates a user on their first request.
-  `GET /api/v1/me` returns that user. There are no sign-in pages yet.
+- **Sign-in:** the console server signs users in with Keycloak and keeps their tokens in Redis,
+  encrypted. The browser holds only a session cookie and calls the API through the console, which
+  refreshes tokens and checks CSRF on changes. The API verifies the access tokens and creates a user
+  on their first request; `GET /api/v1/me` returns that user. The console has no pages beyond
+  showing who is signed in.
 
 Application services run on the host during development and connect through `localhost`.

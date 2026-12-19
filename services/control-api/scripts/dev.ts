@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
+import { readRootEnv } from "../../../scripts/root-env.ts";
 import { CONFIG_KEYS } from "../src/config.ts";
-import { readRootEnv } from "./root-env.ts";
 
 const child = spawn(process.execPath, ["--watch", "src/main.ts"], {
   cwd: new URL("..", import.meta.url).pathname,

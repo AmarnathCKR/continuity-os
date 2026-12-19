@@ -1,8 +1,8 @@
 # Control plane architecture (target)
 
 **Partly built.** The API skeleton, database roles, tenant isolation, access-token checks and
-organizations, members, invitations and the registry exist. The console and browser sessions do
-not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
+organizations, members, invitations, the registry and the console's sign-in and sessions exist. The
+console pages do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
 describes the Milestone 1 target in
 [ADR-0003](../adr/0003-control-api-technology-stack.md),
 [ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md) and
@@ -69,6 +69,7 @@ flowchart LR
 | 12.1 | Kinds `local`, `dev`, `test`, `sandbox`, `staging`, `production` | `sandbox`, `development`, `test`, `staging` | Production is out of scope for Milestone 1 |
 | 16.1 | API checks required scopes | Checks audience and authorized party | There is one client and no separate API scopes yet |
 | 19 | `NEXT_PUBLIC_API_BASE_URL`, `CORS_ALLOWED_ORIGINS` | Server-only API address; no CORS | The browser never calls the API |
+| 20 | Local development over HTTP, browsers not stated | Chrome and Firefox; Safari needs HTTPS | Safari refuses `__Host-` cookies on `http://localhost`, and ADR-0005 allows no weaker cookie |
 | 21.1 | Disposable containers for integration tests | Disposable databases on the Compose server | Same isolation between runs without another dependency |
 | 7 | Vitest or Jest | Node's test runner for the API, Vitest for the console | Follows the existing scripts |
 | 26 | Logs, metrics and traces for each feature | Instrumented, but not collected or displayed | The observability stack is a later milestone |

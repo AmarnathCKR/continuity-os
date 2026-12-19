@@ -8,9 +8,7 @@ import { parseEnv } from "node:util";
 export function readRootEnv(keys: readonly string[]): Record<string, string> {
   let file: NodeJS.Dict<string>;
   try {
-    file = parseEnv(
-      readFileSync(new URL("../../../.env", import.meta.url), "utf8"),
-    );
+    file = parseEnv(readFileSync(new URL("../.env", import.meta.url), "utf8"));
   } catch {
     file = {};
   }
