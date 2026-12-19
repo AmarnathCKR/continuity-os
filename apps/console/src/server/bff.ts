@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import * as oidc from "openid-client";
-import { forwardToApi, isAllowed } from "./api-proxy.ts";
+import { forwardToApi, isAllowed, readLimited } from "./api-proxy.ts";
 import { randomToken, safeEqual } from "./crypto.ts";
 import {
   clearCookie,
@@ -19,13 +19,22 @@ import {
   ProviderUnavailable,
   RefreshRejected,
 } from "./oidc.ts";
-import type { Session, SessionStore } from "./sessions.ts";
+import {
+  INVITATION_TOKEN,
+  type Session,
+  type SessionStore,
+} from "./sessions.ts";
 
 /** Refresh when the access token has less than this left. */
 const REFRESH_MARGIN_MS = 30_000;
 /** How long a request waits for another request's refresh before giving up with 503. */
 const REFRESH_WAIT_MS = 3_000;
 const LOGIN_COOKIE_SECONDS = 600;
+/** Where invitation links open, and where the outcome of accepting one is shown. */
+const INVITATION_PAGE = "/invitations/accept";
+/** A form with one 43-character token needs far less. */
+const INVITATION_FORM_BYTES = 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface BffOptions {
   readonly consoleUrl: string;
@@ -80,11 +89,56 @@ export class Bff {
       new URL(request.url).searchParams.get("returnTo"),
       this.#origin,
     );
+    return this.#startSignIn(request, returnTo, null);
+  }
+
+  /**
+   * POST /auth/invitation: signs in to accept an invitation (ADR-0005, invitation links). The page
+   * takes the token from the address's fragment and posts it here in a form. The token is kept in
+   * the encrypted login record and used once sign-in completes; it never goes into an address.
+   */
+  async invitation(request: Request): Promise<Response> {
+    const refuse = (status: number, reason: string, message: string) => {
+      this.#log("invitation_refused", { reason });
+      return page(status, { title: "Invitation not opened", message });
+    };
+    if (!this.#sameOrigin(request))
+      return refuse(
+        403,
+        "origin",
+        "The invitation was not sent from ContinuityOS. Open the invitation link again.",
+      );
+    const type = request.headers.get("content-type") ?? "";
+    const body =
+      type.split(";")[0]?.trim() === "application/x-www-form-urlencoded"
+        ? await readLimited(request.body, INVITATION_FORM_BYTES)
+        : "too-large";
+    const token =
+      body === "too-large"
+        ? null
+        : new URLSearchParams(new TextDecoder().decode(body)).get("token");
+    if (!token || !INVITATION_TOKEN.test(token))
+      return refuse(
+        400,
+        "malformed",
+        "This invitation link is incomplete. Copy the whole link and open it again.",
+      );
+    // A page rather than a redirect: Chromium applies the form page's `form-action 'self'` to every
+    // redirect after a form post, and would refuse the one to the identity provider.
+    return this.#startSignIn(request, INVITATION_PAGE, token, "page");
+  }
+
+  async #startSignIn(
+    request: Request,
+    returnTo: string,
+    invitation: string | null,
+    via: "redirect" | "page" = "redirect",
+  ): Promise<Response> {
     const codeVerifier = oidc.randomPKCECodeVerifier();
     const nonce = randomToken();
     try {
       const { state, browserSecret } = await this.#sessions.startLogin(
-        { nonce, codeVerifier, returnTo },
+        { nonce, codeVerifier, returnTo, invitation },
         readCookie(request, SESSION_COOKIE),
       );
       const location = await this.#provider.authorizationUrl({
@@ -92,9 +146,19 @@ export class Bff {
         nonce,
         codeChallenge: await oidc.calculatePKCECodeChallenge(codeVerifier),
       });
-      return redirect(location.href, [
-        cookie(LOGIN_COOKIE, browserSecret, LOGIN_COOKIE_SECONDS),
-      ]);
+      const loginCookie = cookie(
+        LOGIN_COOKIE,
+        browserSecret,
+        LOGIN_COOKIE_SECONDS,
+      );
+      if (via === "page")
+        return page(200, {
+          title: "Signing in",
+          message: "Continuing to sign-in…",
+          next: location.href,
+          cookies: [loginCookie],
+        });
+      return redirect(location.href, [loginCookie]);
     } catch (error) {
       this.#log("sign_in_unavailable", { reason: reasonOf(error) });
       return unavailablePage();
@@ -150,10 +214,16 @@ export class Bff {
         idToken: result.tokens.idToken ?? "",
       });
       this.#log("signed_in");
+      const next = login.invitation
+        ? await this.#acceptInvitation(
+            login.invitation,
+            result.tokens.accessToken,
+          )
+        : login.returnTo;
       return page(200, {
         title: "Signed in",
         message: "Signed in. Continuing to ContinuityOS…",
-        next: login.returnTo,
+        next,
         cookies: [
           cookie(
             SESSION_COOKIE,
@@ -167,6 +237,42 @@ export class Bff {
       this.#log("sign_in_unavailable", { reason: reasonOf(error) });
       return unavailablePage();
     }
+  }
+
+  /**
+   * Accepts an invitation for the user who has just signed in, and returns the page to open: the
+   * organization, or the invitation page with an outcome. Never the token.
+   */
+  async #acceptInvitation(token: string, accessToken: string): Promise<string> {
+    const response = await forwardToApi(
+      new Request(`${this.#origin}/api/v1/invitations/accept`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+      }),
+      {
+        path: "/invitations/accept",
+        baseUrl: this.#options.apiBaseUrl,
+        accessToken,
+        timeoutMs: this.#options.timeoutMs,
+      },
+    );
+    if (response.ok) {
+      const body = (await response.json().catch(() => ({}))) as {
+        id?: unknown;
+      };
+      this.#log("invitation_accepted");
+      // `joined` makes the page say which organization the user has just joined.
+      return typeof body.id === "string" && UUID.test(body.id)
+        ? `/organizations/${body.id.toLowerCase()}?joined=1`
+        : "/";
+    }
+    if (response.status >= 400 && response.status < 500) {
+      this.#log("invitation_refused", { status: response.status });
+      return `${INVITATION_PAGE}?outcome=invalid`;
+    }
+    this.#log("invitation_unavailable", { status: response.status });
+    return `${INVITATION_PAGE}?outcome=unavailable`;
   }
 
   /** GET /auth/session: who is signed in, and the CSRF token for changes. Never a token. */

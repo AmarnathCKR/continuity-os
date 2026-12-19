@@ -28,6 +28,8 @@ import {
 const CONSOLE = "http://localhost:3000";
 const SECRET = "s".repeat(32);
 const ID = "0193d5f0-1111-7abc-8def-0123456789ab";
+const VALID_INVITATION = "v".repeat(43);
+const UNAVAILABLE_INVITATION = "u".repeat(43);
 
 /** Behaves like Keycloak where it matters: refresh tokens rotate, and reusing an old one fails. */
 class FakeProvider implements IdentityProvider {
@@ -112,9 +114,15 @@ class FakeProvider implements IdentityProvider {
 
 let upstream: Awaited<ReturnType<typeof startUpstream>>;
 beforeAll(async () => {
-  upstream = await startUpstream((request) => ({
-    body: { authorization: request.headers.authorization },
-  }));
+  upstream = await startUpstream((request) => {
+    if (request.url === "/api/v1/invitations/accept") {
+      const { token } = JSON.parse(request.body) as { token: string };
+      if (token === VALID_INVITATION) return { body: { id: ID } };
+      if (token === UNAVAILABLE_INVITATION) return { status: 503 };
+      return { status: 400, body: { error: { code: "INVITATION_INVALID" } } };
+    }
+    return { body: { authorization: request.headers.authorization } };
+  });
 });
 afterAll(() => upstream.close());
 
@@ -633,5 +641,120 @@ describe("when Redis is unavailable", () => {
     expect(response.status).toBe(503);
     expect((await response.json()).error.code).toBe("SIGN_OUT_INCOMPLETE");
     expect(setCookies(response).get(SESSION_COOKIE)).toContain("Max-Age=0");
+  });
+});
+
+describe("invitation links", () => {
+  const post = (body: string, headers: Record<string, string> = {}) =>
+    bff.invitation(
+      request("/auth/invitation", {
+        method: "POST",
+        headers: {
+          origin: CONSOLE,
+          "content-type": "application/x-www-form-urlencoded",
+          ...headers,
+        },
+        body,
+      }),
+    );
+
+  /** Posts the token, then returns from the provider as the browser would. */
+  async function signInWithInvitation(token: string) {
+    const started = await post(`token=${token}`);
+    // A page that continues to the provider, not a redirect (see bff.invitation).
+    expect(started.status).toBe(200);
+    expect(started.headers.get("location")).toBeNull();
+    const continuation = await started.text();
+    expect(continuation).toContain(
+      'content="0;url=https://idp.test/auth?state=',
+    );
+    expect(continuation).not.toContain(token);
+    const loginCookie = cookieValue(setCookies(started).get(LOGIN_COOKIE));
+    // Redis holds the token only encrypted.
+    expect(JSON.stringify([...kv.entries])).not.toContain(token);
+    const finished = await callback(
+      provider.lastRequest?.state ?? "",
+      loginCookie,
+    );
+    expect(finished.status).toBe(200);
+    const html = await finished.text();
+    expect(html).not.toContain(token);
+    return /url=([^"]+)"/.exec(html)?.[1];
+  }
+
+  test("is kept encrypted through sign-in, then accepted with the new session's token", async () => {
+    const before = upstream.requests.length;
+    expect(await signInWithInvitation(VALID_INVITATION)).toBe(
+      `/organizations/${ID}?joined=1`,
+    );
+    const accepted = upstream.requests.slice(before);
+    expect(accepted).toHaveLength(1);
+    expect(accepted[0]?.method).toBe("POST");
+    expect(accepted[0]?.headers.authorization).toBe("Bearer access-1");
+    expect(JSON.parse(accepted[0]?.body ?? "{}")).toEqual({
+      token: VALID_INVITATION,
+    });
+    expect(events).toContain("invitation_accepted");
+  });
+
+  test("a refused invitation leads to its outcome page, signed in, without the token", async () => {
+    expect(await signInWithInvitation("x".repeat(43))).toBe(
+      "/invitations/accept?outcome=invalid",
+    );
+    expect(await signInWithInvitation(UNAVAILABLE_INVITATION)).toBe(
+      "/invitations/accept?outcome=unavailable",
+    );
+  });
+
+  test.each([
+    ["no Origin", { origin: "" }],
+    ["another localhost port", { origin: "http://localhost:3001" }],
+    // What browsers send with a form post under Referrer-Policy: no-referrer.
+    ["Origin: null", { origin: "null" }],
+  ])("is refused with %s, and starts no sign-in", async (_, headers) => {
+    const response = await post(`token=${VALID_INVITATION}`, headers);
+    expect(response.status).toBe(403);
+    expect(kv.entries.size).toBe(0);
+  });
+
+  test.each([
+    ["a short token", "token=abc", {}],
+    ["no token", "other=1", {}],
+    [
+      "JSON instead of a form",
+      JSON.stringify({ token: VALID_INVITATION }),
+      { "content-type": "application/json" },
+    ],
+    [
+      "a well-formed body sent as text/plain",
+      `token=${VALID_INVITATION}`,
+      { "content-type": "text/plain" },
+    ],
+    [
+      "an oversized form",
+      `token=${VALID_INVITATION}&pad=${"p".repeat(2_000)}`,
+      {},
+    ],
+  ])("is refused with %s", async (_, body, headers) => {
+    const response = await post(body, headers);
+    expect(response.status).toBe(400);
+    expect(kv.entries.size).toBe(0);
+  });
+
+  test("a form with a charset parameter is read", async () => {
+    const response = await post(`token=${VALID_INVITATION}`, {
+      "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+    });
+    expect(response.status).toBe(200);
+  });
+
+  test("an ordinary sign-in accepts no invitation", async () => {
+    const before = upstream.requests.length;
+    await signIn();
+    expect(
+      upstream.requests
+        .slice(before)
+        .some((item) => item.url.includes("invitations")),
+    ).toBe(false);
   });
 });

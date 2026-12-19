@@ -8,6 +8,8 @@ export const keys = {
   /** The switcher's first page. Invalidating it also invalidates the home page's full list. */
   myOrganizations: ["me", "organizations"] as const,
   myOrganizationPages: ["me", "organizations", "pages"] as const,
+  /** The signed-in user's API record, which has their user ID. */
+  me: ["me", "user"] as const,
   /** The prefix of everything cached for an organization. */
   organization: (organizationId: string) =>
     ["organizations", organizationId] as const,
@@ -25,4 +27,8 @@ export const keys = {
     ["organizations", organizationId, "environments", { systemId }] as const,
   services: (organizationId: string, systemId: string) =>
     ["organizations", organizationId, "services", { systemId }] as const,
+  members: (organizationId: string) =>
+    ["organizations", organizationId, "members"] as const,
+  invitations: (organizationId: string) =>
+    ["organizations", organizationId, "invitations"] as const,
 };

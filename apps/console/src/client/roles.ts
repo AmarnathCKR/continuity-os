@@ -1,0 +1,30 @@
+import type { Member, Organization } from "@continuityos/api-client";
+
+type Role = Organization["role"];
+
+/**
+ * What the console offers for members, from the permission matrix in ADR-0004, section 4. Only
+ * decides what is shown; the API decides what is allowed and refuses the rest.
+ */
+export const canManageMembers = (role: Role): boolean =>
+  role === "owner" || role === "admin";
+
+/** Roles that `actor` may give to someone. Only owners manage owners (ADR-0004, section 5). */
+export function assignableRoles(actor: Role): readonly Member["role"][] {
+  const roles: Member["role"][] = [
+    "admin",
+    "operator",
+    "engineer",
+    "viewer",
+    "auditor",
+  ];
+  return actor === "owner" ? ["owner", ...roles] : roles;
+}
+
+/** Whether `actor` may change `target` at all: admins cannot change owners. */
+export const canChangeMember = (actor: Role, target: Member): boolean =>
+  canManageMembers(actor) && (actor === "owner" || target.role !== "owner");
+
+/** Shown wherever a role is chosen, as ADR-0004 requires. */
+export const IDENTICAL_ROLES_NOTICE =
+  "Operator, engineer and viewer have the same permissions for now: they can see the organization, its members and its registry. The names are reserved for experiments, contracts and recovery.";

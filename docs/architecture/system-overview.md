@@ -45,6 +45,10 @@ flowchart LR
 - **Console pages:** users create and switch organizations and register projects, systems,
   environments and services. Pages load data in the browser through the console server, with types
   generated from the OpenAPI document. Cached data is keyed by organization and dropped when the user
-  leaves it. Member pages are not built yet.
+  leaves it.
+- **Members and invitations:** owners and admins change roles, disable members and invite people,
+  with a confirmation before anything hard to undo. An invitation link carries its token in the URL
+  fragment. The console removes it from the address at once; a signed-out invitee's token is kept
+  encrypted on the console server during sign-in and accepted there.
 
 Application services run on the host during development and connect through `localhost`.

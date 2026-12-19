@@ -1,7 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   type ApiErrorBody,
   type Environment,
+  type Invitation,
+  type Member,
   OPERATIONS,
   type OperationId,
   type Organization,
@@ -52,6 +54,12 @@ export class FakeApi {
   readonly systems: System[] = [];
   readonly environments: Environment[] = [];
   readonly services: Service[] = [];
+  readonly members: Member[] = [];
+  readonly invitations: Invitation[] = [];
+  /** The signed-in user's ID, as GET /me returns it. */
+  readonly me = randomUUID();
+  /** Invitation tokens, which the API never returns again. */
+  readonly #tokens = new Map<string, string>();
   readonly calls: RecordedCall[] = [];
   /** Requests answered differently, once each, in order. */
   readonly #overrides: {
@@ -75,6 +83,48 @@ export class FakeApi {
     };
     this.organizations.push(organization);
     return organization;
+  }
+
+  addMember(
+    organizationId: string,
+    name: string,
+    role: Member["role"],
+    userId: string = randomUUID(),
+  ) {
+    const member: Member = {
+      id: randomUUID(),
+      userId,
+      email: `${name.toLowerCase()}@example.test`,
+      displayName: name,
+      role,
+      status: "active",
+      joinedAt: now,
+    };
+    this.members.push(member);
+    this.#owner.set(member.id, organizationId);
+    return member;
+  }
+
+  /** A pending invitation and the token of its link. */
+  addInvitation(
+    organizationId: string,
+    email: string,
+    role: Invitation["role"],
+  ) {
+    const invitation: Invitation = {
+      id: randomUUID(),
+      email,
+      role,
+      status: "pending",
+      invitedBy: this.me,
+      expiresAt: "2026-12-22T09:00:00.000Z",
+      createdAt: now,
+    };
+    this.invitations.push(invitation);
+    this.#owner.set(invitation.id, organizationId);
+    const token = randomBytes(32).toString("base64url");
+    this.#tokens.set(token, invitation.id);
+    return { invitation, token };
   }
 
   addProject(organizationId: string, name: string) {
@@ -302,6 +352,73 @@ export class FakeApi {
         this.services.push(service);
         this.#owner.set(service.id, org);
         return { status: 201, json: service };
+      }
+      case "getCurrentUser":
+        return {
+          status: 200,
+          json: {
+            id: this.me,
+            email: "alice@example.test",
+            displayName: "Alice Example",
+          },
+        };
+      case "listMembers":
+        return page(owned(this.members));
+      case "updateMember": {
+        const member = owned(this.members).find(
+          (item) => item.id === call.path.memberId,
+        );
+        if (!member) return error(404, "NOT_FOUND", "Not found.");
+        const owners = owned(this.members).filter(
+          (item) => item.role === "owner" && item.status === "active",
+        );
+        const stepsDown =
+          member.role === "owner" &&
+          ((body.role !== undefined && body.role !== "owner") ||
+            body.status === "disabled");
+        if (stepsDown && owners.length === 1)
+          return error(
+            409,
+            "LAST_OWNER",
+            "The organization needs another active owner first.",
+          );
+        Object.assign(member, body);
+        return { status: 200, json: member };
+      }
+      case "listInvitations":
+        return page(owned(this.invitations));
+      case "createInvitation": {
+        const { invitation, token } = this.addInvitation(
+          org,
+          String(body.email),
+          body.role as Invitation["role"],
+        );
+        return { status: 201, json: { invitation, token } };
+      }
+      case "revokeInvitation": {
+        const invitation = owned(this.invitations).find(
+          (item) => item.id === call.path.invitationId,
+        );
+        if (!invitation) return error(404, "NOT_FOUND", "Not found.");
+        invitation.status = "revoked";
+        return { status: 200, json: invitation };
+      }
+      case "acceptInvitation": {
+        const id = this.#tokens.get(String(body.token));
+        const invitation = this.invitations.find((item) => item.id === id);
+        const organization = this.organizations.find(
+          (item) => item.id === (id && this.#owner.get(id)),
+        );
+        if (invitation?.status !== "pending" || !organization)
+          return error(
+            400,
+            "INVITATION_INVALID",
+            "This invitation cannot be used.",
+          );
+        invitation.status = "accepted";
+        // The user is now a member with the invited role.
+        organization.role = invitation.role;
+        return { status: 200, json: organization };
       }
       default:
         return error(404, "NOT_FOUND", "Not offered by the fake API.");

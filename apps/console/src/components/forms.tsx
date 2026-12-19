@@ -65,7 +65,9 @@ export function TextField({
   pattern,
   maxLength,
   multiline = false,
+  type = "text",
 }: {
+  type?: "text" | "email";
   label: string;
   name: string;
   value: string;
@@ -108,7 +110,7 @@ export function TextField({
       ) : (
         <input
           {...common}
-          type="text"
+          type={type}
           pattern={pattern}
           onChange={(event) => onChange(event.target.value)}
         />

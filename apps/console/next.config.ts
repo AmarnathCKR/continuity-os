@@ -19,6 +19,13 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Under no-referrer, browsers send "Origin: null" with a form post, which the console server's
+      // exact Origin check refuses. This page posts the invitation token in a form, so it sends
+      // referrers to this origin only; the redirect onward to sign-in sends none.
+      {
+        source: "/invitations/accept",
+        headers: [{ key: "Referrer-Policy", value: "same-origin" }],
+      },
       // src/proxy.ts sets the page policy and skips these routes, which return data or script-free
       // pages. This covers what they do not render themselves, such as Next.js's not-found page.
       {

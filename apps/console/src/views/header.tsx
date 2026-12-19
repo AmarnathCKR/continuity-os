@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { callApi } from "../client/api.ts";
 import { keys } from "../client/query-keys.ts";
 import { useSignOut, useUser } from "../client/session.tsx";
@@ -76,6 +76,7 @@ function OrganizationSwitcher({ current }: { current: string }) {
     queryFn: ({ signal }) =>
       callApi("getOrganization", { path: { organizationId: current }, signal }),
   });
+  const selectId = useId();
   const [chosen, setChosen] = useState(current);
   useEffect(() => setChosen(current), [current]);
   const items = organizations.data?.items ?? [];
@@ -90,20 +91,22 @@ function OrganizationSwitcher({ current }: { current: string }) {
   };
   return (
     <form onSubmit={submit} className="flex items-center gap-2 text-sm">
-      <label className="flex items-center gap-2">
-        <span className="text-slate-600">Organization</span>
-        <select
-          value={chosen}
-          onChange={(event) => setChosen(event.target.value)}
-          className="rounded-md border border-slate-300 bg-white px-2 py-1"
-        >
-          {options.map((organization) => (
-            <option key={organization.id} value={organization.id}>
-              {organization.name}
-            </option>
-          ))}
-        </select>
+      {/* A label of its own, so the select's accessible name is just "Organization". */}
+      <label htmlFor={selectId} className="text-slate-600">
+        Organization
       </label>
+      <select
+        id={selectId}
+        value={chosen}
+        onChange={(event) => setChosen(event.target.value)}
+        className="rounded-md border border-slate-300 bg-white px-2 py-1"
+      >
+        {options.map((organization) => (
+          <option key={organization.id} value={organization.id}>
+            {organization.name}
+          </option>
+        ))}
+      </select>
       <button
         type="submit"
         className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-100"

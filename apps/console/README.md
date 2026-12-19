@@ -5,8 +5,8 @@ only a session cookie, and the server keeps the tokens. Design:
 [ADR-0005](../../docs/adr/0005-authentication-and-browser-sessions.md).
 
 _Status: sign-in, sessions, sign-out and the API proxy exist. Pages cover organization setup and
-switching, projects, systems, environments and services. Member and invitation pages arrive in
-task 11b. Archiving and editing are not offered yet._
+switching, projects, systems, environments and services, members, invitations and invitation links.
+Archiving and editing registry entries are not offered yet._
 
 ## Commands
 
@@ -32,7 +32,7 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 | `src/server/config.ts` | Every setting the server may receive |
 | `src/server/redis.ts`, `runtime.ts` | Redis connection and the server's single BFF instance |
 | `src/proxy.ts` | Content security policy with a nonce for each page |
-| `src/app/auth/*`, `src/app/api/v1/[...path]` | Next.js routes; each only calls the BFF |
+| `src/app/auth/*`, `src/app/api/v1/[...path]` | Next.js routes; each only calls the BFF. `POST /auth/invitation` signs in to accept an invitation |
 | `src/app/page.tsx`, `src/app/organizations/**` | Page routes; each renders a view |
 | `src/app/providers.tsx` | TanStack Query client; ends the session on a 401 and forgets all cached data |
 | `src/client/api.ts` | Calls the API through the BFF by `operationId`; adds the CSRF token and idempotency key |
@@ -41,11 +41,14 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 | `src/client/session.tsx` | `RequireSession`, the signed-in user, the CSRF token and sign-out |
 | `src/client/idempotency.ts`, `paging.ts`, `registry.ts`, `route.ts` | Idempotency keys, cursor paging, role and kind lists, address parameters |
 | `src/views/` | One component per page, plus the header and organization shell |
-| `src/components/` | Page states, form fields, badges and layout pieces |
+| `src/views/members.tsx` | Members, roles, disabling, invitations and the invitation link shown once |
+| `src/views/accept-invitation.tsx`, `src/client/invitation-link.ts` | Opens invitation links; takes the token out of the address |
+| `src/client/roles.ts` | Which member changes a role is offered, and the notice on identical roles |
+| `src/components/` | Page states, form fields, badges, layout pieces and the confirmation dialog |
 | `scripts/next.ts` | Starts Next.js with only the declared settings and telemetry off |
 | `integration/` | Tests against the real Redis and Keycloak |
 | `e2e/sign-in.spec.ts` | Browser tests of the real sign-in |
-| `e2e/pages.spec.ts`, `e2e/fake-api.ts` | Page tests against a stand-in API typed from the OpenAPI document |
+| `e2e/pages.spec.ts`, `e2e/members.spec.ts`, `e2e/fake-api.ts` | Page tests against a stand-in API typed from the OpenAPI document |
 
 ## Rules for new code
 
@@ -75,6 +78,12 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 - **Pages:** each list and detail shows loading, empty, error (with the request ID and a retry),
   permission-denied and not-found states. Use native controls (`<select>`, `<details>`, `<dialog>`),
   which already work by keyboard; add a primitives library only for a widget they cannot provide.
+- **Invitation tokens:** only in the URL fragment, in memory, or in a form body to
+  `POST /auth/invitation`. Never in an address, browser storage or a log. `/invitations/accept` sends
+  `Referrer-Policy: same-origin`: under `no-referrer` browsers send `Origin: null` with a form post,
+  which the exact Origin check refuses.
+- **Changes that are hard to undo:** disabling a member and revoking an invitation go through
+  `ConfirmDialog`, which states the effect.
 - **API calls:** go through `callApi` with an `operationId`. Never write an API path by hand.
 - **Failures:** if Redis or Keycloak cannot answer, deny with 503. Never treat a request as signed in.
 
@@ -96,9 +105,16 @@ for development. Use Chrome or Firefox locally.
 - After the last page of a list loads, the "Load more" button disappears and keyboard focus returns
   to the page.
 
-- Starting sign-in is not rate-limited. Each `GET /auth/login` stores a 10-minute record in Redis,
-  so a request loop could fill memory and, under an eviction policy, end real sessions. The server
-  listens only on loopback for now; add a limit before it is reachable from other machines.
+- Starting sign-in is not rate-limited. Each `GET /auth/login` or `POST /auth/invitation` stores a
+  10-minute record in Redis, so a request loop could fill memory and, under an eviction policy, end
+  real sessions. The server listens only on loopback for now; add a limit before it is reachable from
+  other machines.
+- The invitation page cannot name the organization before the invitee accepts, because the API has
+  no preview of an invitation. The organization page says which one they joined afterwards. A
+  token-bound preview needs an API change and is a follow-up.
+- Open the console at `CONSOLE_URL` only. Invitation links are built from the address in use, and the
+  console server's exact Origin check refuses one built under another host name, such as
+  `127.0.0.1`.
 
 Playwright is pinned to 1.66.0, because pnpm's release-age check rejected 1.66.1 when this was
 written. Do not add a `minimumReleaseAgeExclude` entry to get around it.

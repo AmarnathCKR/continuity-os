@@ -159,6 +159,31 @@ test("built browser code contains no server setting or secret", async ({
   }
 });
 
+test("a signed-out invitee is taken to sign-in, with nothing refused by the page's policy", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName === "webkit",
+    "WebKit refuses __Host- cookies on http://localhost; see the last test",
+  );
+  const violations: string[] = [];
+  page.on("console", (message) => {
+    if (/content security policy/i.test(message.text()))
+      violations.push(message.text());
+  });
+  const token = "t".repeat(43);
+  await page.goto(`/invitations/accept#token=${token}`);
+  const signIn = page.getByRole("button", { name: "Sign in to accept" });
+  await expect(signIn).toBeVisible();
+  expect(page.url()).not.toContain(token);
+  await signIn.click();
+  // Keycloak's own sign-in form: the post and the step onward to the provider both went through.
+  await expect(page.locator("#username")).toBeVisible();
+  expect(page.url()).not.toContain(token);
+  expect(violations).toEqual([]);
+});
+
 test("WebKit on plain HTTP refuses the console's cookies, so sign-in fails safely", async ({
   page,
   context,

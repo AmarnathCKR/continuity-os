@@ -8,7 +8,7 @@ Skeleton. Each milestone fills in the rows it affects. "Planned" means no protec
 | Access used after revocation | Membership re-read under lock in the same transaction as each write | 1 | Active |
 | Refused access goes unnoticed | Log with user, requested organization and reason | 1 | Active; no alerting |
 | Privilege escalation through member roles | Only owners manage owners; at least one active owner | 1 | Active, including under concurrent changes |
-| Stolen or guessed invitation link | 256-bit token stored as a hash, 72-hour expiry, single use, verified email match | 1 | Active in the API. The console must keep the token in the URL fragment (task 11) |
+| Stolen or guessed invitation link | 256-bit token stored as a hash, 72-hour expiry, single use, verified email match | 1 | Active. The console puts the token in the URL fragment, removes it from the address at once, and keeps it only in memory or, during sign-in, encrypted on its server |
 | Invitation claimed by changing one's email | Keycloak marks a changed email unverified; only verified emails are stored | 1 | Active and tested against Keycloak |
 | One organization exhausts shared capacity | Registered services limited per organization, counted under the organization lock | 1 | Active for services; other limits arrive with their features |
 | Misused database credentials | Separate bootstrap, migration and runtime roles; API startup check | 1 | Active |

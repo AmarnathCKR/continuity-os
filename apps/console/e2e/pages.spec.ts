@@ -1,5 +1,6 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { CSRF_TOKEN, error, FakeApi } from "./fake-api.ts";
+import { alerts, openSection, tabTo } from "./helpers.ts";
 
 /**
  * Console pages against a stand-in API (fake-api.ts). The real sign-in is covered by
@@ -15,24 +16,6 @@ test.beforeEach(async ({ page }) => {
   api = new FakeApi();
   await api.install(page);
 });
-
-/** Presses Tab until the target has focus, as a keyboard user would. */
-async function tabTo(page: Page, target: Locator) {
-  for (let step = 0; step < 40; step += 1) {
-    if (await target.evaluate((element) => element === document.activeElement))
-      return;
-    await page.keyboard.press("Tab");
-  }
-  throw new Error("The element cannot be reached with the Tab key");
-}
-
-/** The page's alerts, without Next.js's empty route announcer. */
-const alerts = (page: Page) =>
-  page.locator('[role="alert"]:not(#__next-route-announcer__)');
-
-/** Opens a collapsed form section by its title. */
-const openSection = (page: Page, title: string) =>
-  page.locator("summary", { hasText: title }).click();
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -246,7 +229,9 @@ test("a system of another organization is not found", async ({ page }) => {
 
 /** Chooses an organization in the header and confirms with the Switch button. */
 async function switchTo(page: Page, name: string) {
-  await page.getByLabel("Organization").selectOption({ label: name });
+  await page
+    .getByLabel("Organization", { exact: true })
+    .selectOption({ label: name });
   await page.getByRole("button", { name: "Switch" }).click();
 }
 
@@ -303,7 +288,7 @@ test("the switcher waits for the Switch button, so arrow keys do not jump betwee
   api.addOrganization("Beta");
   api.addOrganization("Gamma");
   await page.goto(`/organizations/${a.id}`);
-  const switcher = page.getByLabel("Organization");
+  const switcher = page.getByLabel("Organization", { exact: true });
   await tabTo(page, switcher);
   // A change event alone, which is what an arrow key on a closed select sends on Windows and
   // Linux, must not navigate. (On macOS an arrow key opens the list instead.)
