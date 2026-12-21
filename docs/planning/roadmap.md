@@ -6,7 +6,7 @@ Scope and exit criteria are in section 25 of the
 | Milestone | Outcome | Status |
 |---|---|---|
 | 0 | Engineering foundation | Done |
-| 1 | [Control plane](milestone-1-control-plane.md): sign-in, tenants, registry | In progress |
+| 1 | [Control plane](milestone-1-control-plane.md): sign-in, tenants, registry | Done |
 | 2 | Event ingestion | |
 | 3 | Contract engine | |
 | 4 | Incidents and evidence | |

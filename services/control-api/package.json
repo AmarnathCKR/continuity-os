@@ -12,7 +12,8 @@
     "test:keycloak": "node --test --test-timeout=60000 \"integration-keycloak/**/*.test.ts\"",
     "migrate": "node scripts/migrate.ts",
     "openapi": "node scripts/openapi.ts",
-    "openapi:check": "node scripts/openapi.ts --check"
+    "openapi:check": "node scripts/openapi.ts --check",
+    "seed": "node scripts/seed.ts"
   },
   "dependencies": {
     "@fastify/swagger": "9.10.0",

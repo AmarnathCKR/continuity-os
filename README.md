@@ -8,11 +8,11 @@ after the payment provider timed out. Teams describe those rules as versioned **
 contracts**, which are evaluated against real application events and controlled failure
 experiments.
 
-> **Status: Milestone 1, control plane, in progress.** The control API verifies sign-in tokens, keeps
-> organizations apart in the database, and manages organizations with role permissions and audit
-> records, members and invitations, and registers projects, systems, environments and services. The
-> web console signs users in, keeps their tokens on its server, and has pages to set up organizations
-> and register projects, systems, environments and services, and to manage members and invitations.
+> **Status: Milestone 1, control plane, complete.** Users sign in through Keycloak, create
+> organizations, invite members by single-use link and register projects, systems, environments and
+> services. Organizations are kept apart by the database itself, every change is checked against the
+> member's role and audited, and the console keeps sign-in tokens on its server. Event ingestion
+> (Milestone 2) is next.
 
 ## Quick start
 
@@ -25,19 +25,43 @@ make infra-up   # start PostgreSQL, Redis and Keycloak
 make migrate    # create the database tables
 make keycloak-bootstrap   # create the local test users
 make check      # hygiene, policy, lint, type, unit and API document checks
-make api        # run the control API on http://127.0.0.1:8080
-make console    # run the web console on http://localhost:3000 (Chrome or Firefox)
 ```
 
-Run `make test-integration` for the database tests and `make test-console` for the sign-in tests. Already have an older local setup? Run
-`make setup db-bootstrap migrate keycloak-bootstrap` once. It keeps your data.
+Then run the API and the console, each in its own terminal, and add demo data:
 
-The local test users are `alice`, `bob` and `carol`. They share `DEV_USER_PASSWORD` from `.env`.
+```bash
+make api        # the control API on http://127.0.0.1:8080
+make console    # the web console on http://localhost:3000; use Chrome or Firefox
+make seed       # Acme Retail: alice owns it, bob joined as an engineer, sample-commerce is registered
+```
+
+Open <http://localhost:3000> and sign in as `alice`, `bob` or `carol`. They share
+`DEV_USER_PASSWORD` from `.env`. carol is not a member of Acme Retail and cannot see it. Safari cannot
+sign in over plain HTTP; see the [console README](apps/console/README.md#browser-support-for-local-development).
+
+Already have an older local setup? Run `make setup db-bootstrap migrate keycloak-bootstrap` once. It
+keeps your data.
+
+## Tests
+
+| Command | What it checks | Needs |
+|---|---|---|
+| `make check` | Hygiene, policy, lint, types, unit tests, stale `openapi.json` or API client. CI runs it | Nothing running |
+| `make test-integration` | The API against PostgreSQL: every route with every role, cross-tenant access and races | `make infra-up` |
+| `make test-keycloak` | Tokens and sign-in against the real Keycloak | `make keycloak-bootstrap` |
+| `make test-console` | Console sessions, refresh and outages against Redis and Keycloak | `make keycloak-bootstrap` |
+| `make test-browser` | Console pages, and sign-in in Chromium, Firefox and WebKit | Port 3000 free |
+| `make test-e2e` | The Milestone 1 journey across the whole stack in Chromium and Firefox: sign-in, organization, invitation, registry, and an outsider refused | Ports 3000 and 8080 free, `make migrate` |
+
+The browser tests start their own servers, so stop `make api` and `make console` first. Run
+`corepack pnpm --filter @continuityos/console exec playwright install` once to download the browsers.
 
 | Service | Address | Notes |
 |---|---|---|
+| Web console | <http://localhost:3000> | Holds sign-in tokens; the browser gets only a session cookie |
+| Control API | <http://127.0.0.1:8080/api/v1> | Reached by the console, not by the browser |
 | PostgreSQL | `localhost:5432` | Services connect as `continuityos_app`, never as the superuser |
-| Redis | `localhost:6379` | Cache only; not persisted |
+| Redis | `localhost:6379` | Console sessions and sign-in attempts, encrypted; not persisted |
 | Keycloak | <http://localhost:8081> | Realm `continuityos`; admin login is in `.env` |
 
 All ports bind to loopback. Run `make help` for every command.

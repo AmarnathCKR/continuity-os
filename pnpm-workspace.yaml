@@ -3,3 +3,4 @@ packages:
   - services/*
   - agents/*
   - packages/*
+  - testing/e2e
