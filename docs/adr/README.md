@@ -10,13 +10,14 @@ until the decision is approved. Accepted ADRs are not rewritten; a new one super
 | [0003](0003-control-api-technology-stack.md) | Control API technology stack | Accepted |
 | [0004](0004-tenant-isolation-and-api-routing.md) | Tenant isolation, authorization and API routing | Accepted |
 | [0005](0005-authentication-and-browser-sessions.md) | Authentication and browser sessions | Accepted |
+| [0006](0006-event-envelope.md) | Event envelope | Proposed |
+| [0007](0007-ingestion-architecture-and-delivery.md) | Ingestion architecture and delivery guarantees | Proposed |
+| [0008](0008-agent-credentials-and-ingestion-security.md) | Agent credentials and ingestion security | Proposed |
 
 ## Decisions still needed
 
 | Decision | Needed before |
 |---|---|
-| Event envelope and broker | Milestone 2 |
-| Outbox/inbox and delivery guarantees | Milestone 2 |
 | Contract expression language | Milestone 3 |
 | Temporal adoption point | Milestone 6 |
 | Local AI boundary | Milestone 7 |

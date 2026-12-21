@@ -12,7 +12,7 @@ experiments.
 > organizations, invite members by single-use link and register projects, systems, environments and
 > services. Organizations are kept apart by the database itself, every change is checked against the
 > member's role and audited, and the console keeps sign-in tokens on its server. Event ingestion
-> (Milestone 2) is next.
+> (Milestone 2) is [planned](docs/planning/milestone-2-event-ingestion.md).
 
 ## Quick start
 
