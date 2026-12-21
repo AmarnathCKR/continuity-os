@@ -4,7 +4,7 @@ COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
 	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
-	console test-console test-browser \
+	console test-console test-browser test-e2e seed \
 	openapi-check lint format typecheck test policy hygiene security check
 
 help: ## List commands
@@ -64,6 +64,13 @@ console: ## Run the web console on http://localhost:3000 and reload on changes
 
 test-console: ## Check console sessions against the local Redis and Keycloak
 	$(PNPM) --filter @continuityos/console test:integration
+
+seed: ## Create demo data through the API (needs make api): Acme Retail with alice, bob and sample-commerce
+	$(PNPM) --filter @continuityos/control-api seed
+
+test-e2e: ## Build the console and run the Milestone 1 journey across the whole local stack
+	$(PNPM) --filter @continuityos/console build
+	$(PNPM) --filter @continuityos/e2e test:e2e
 
 test-browser: ## Build the console and check sign-in in Chromium, Firefox and WebKit
 	$(PNPM) --filter @continuityos/console build

@@ -1,9 +1,8 @@
-# Control plane architecture (target)
+# Control plane architecture
 
-**Partly built.** The API skeleton, database roles, tenant isolation, access-token checks and
-organizations, members, invitations, the registry, and the console's sign-in, sessions, registry and
-member pages exist. End-to-end tests and seed data (task 12) do not. See the [plan](../planning/milestone-1-control-plane.md) for progress. This page
-describes the Milestone 1 target in
+**Built.** Everything on this page exists and is covered by the
+[plan's](../planning/milestone-1-control-plane.md) tests, including `make test-e2e` across the whole
+local stack. This page describes the Milestone 1 design in
 [ADR-0003](../adr/0003-control-api-technology-stack.md),
 [ADR-0004](../adr/0004-tenant-isolation-and-api-routing.md) and
 [ADR-0005](../adr/0005-authentication-and-browser-sessions.md), all accepted.

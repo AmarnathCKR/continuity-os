@@ -16,6 +16,7 @@ Run from the repository root.
 | `make api` | Run on <http://127.0.0.1:8080> and restart on changes |
 | `make migrate`, `make migrate-down` | Apply all migrations, or undo the latest |
 | `make test-integration` | Database tests; needs `make infra-up` or `make db-bootstrap` first |
+| `make seed` | Demo data through the API while `make api` runs: Acme Retail, bob by invitation, sample-commerce. Safe to run again |
 | `make test-keycloak` | Real sign-in against the local Keycloak. Not run in CI; needs `make keycloak-bootstrap` first |
 | `make openapi` | Regenerate [openapi.json](../../docs/api/openapi.json) and the console's [API client](../../packages/api-client) after changing a route |
 | `make check` | All checks, including a stale `openapi.json` or API client |

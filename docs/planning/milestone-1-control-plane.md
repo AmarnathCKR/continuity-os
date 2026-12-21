@@ -1,6 +1,7 @@
 # Milestone 1 plan: control plane
 
-Status: the gate below was met on 2026-12-17. Tasks 01 to 10 are done. Task 11 ships as two pull requests: 11a is merged and 11b is in review.
+Status: complete. The gate below was met on 2026-12-17, and tasks 01 to 12 are done. `make test-e2e`
+runs the outcome below across the whole local stack.
 
 **Outcome:** a user signs in, creates an organization, adds members and registers a project, system,
 environments and services. No other organization can see or change them.

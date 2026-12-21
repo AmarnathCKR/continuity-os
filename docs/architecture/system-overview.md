@@ -1,14 +1,18 @@
 # Architecture overview
 
 The target architecture is in section 6 of the
-[specification](../../PROJECT_SPEC.md). This page describes what exists now. The planned Milestone 1
-design is in [control plane architecture](control-plane.md).
+[specification](../../PROJECT_SPEC.md). This page describes what exists now: Milestone 1, the control
+plane. Its design is in [control plane architecture](control-plane.md).
 
 ```mermaid
 flowchart LR
-  DEV[Developer machine] --> PG[(PostgreSQL)]
-  DEV --> REDIS[(Redis)]
-  DEV --> KC[Keycloak]
+  B[Browser] -- session cookie --> C[Console server :3000]
+  B -- sign-in page --> KC[Keycloak :8081]
+  C -- encrypted sessions --> REDIS[(Redis)]
+  C -- code exchange, refresh --> KC
+  C -- access token --> A[Control API :8080]
+  A -- signing keys --> KC
+  A -- continuityos_app --> PG[(PostgreSQL)]
   KC --> PG
 ```
 
