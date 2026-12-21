@@ -28,8 +28,8 @@ documented separately.
 
 ## Gate before application code
 
-- [ ] [ADR-0006](../adr/0006-event-envelope.md), [ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md)
-  and [ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md) accepted by the repository owner
+- [x] [ADR-0006](../adr/0006-event-envelope.md), [ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md)
+  and [ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md) accepted by the repository owner (2026-12-21)
 - [ ] [Ingestion architecture](../architecture/event-ingestion.md) approved
 - [x] Tasks and acceptance criteria below approved (2026-12-21; revised the same day after review)
 - [x] Local-only, zero-cost development confirmed

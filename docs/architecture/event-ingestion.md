@@ -1,6 +1,6 @@
 # Event ingestion architecture
 
-**Proposed.** Nothing on this page exists yet. It describes the Milestone 2 design in
+**Accepted design, not built yet.** Nothing on this page exists yet. It describes the Milestone 2 design in
 [ADR-0006](../adr/0006-event-envelope.md),
 [ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md) and
 [ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md). The

@@ -2,7 +2,7 @@
 
 The target architecture is in section 6 of the
 [specification](../../PROJECT_SPEC.md). This page describes what exists now: Milestone 1, the control
-plane. Its design is in [control plane architecture](control-plane.md). Milestone 2's proposed design is in
+plane. Its design is in [control plane architecture](control-plane.md). Milestone 2's accepted design, not built yet, is in
 [event ingestion architecture](event-ingestion.md).
 
 ```mermaid

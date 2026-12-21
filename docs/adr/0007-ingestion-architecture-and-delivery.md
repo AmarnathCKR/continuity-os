@@ -1,6 +1,6 @@
 # ADR-0007: Ingestion architecture and delivery guarantees
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-21
 - Decision owners: Repository owner
 - Related issue/PR: Milestone 2, [task 01](../planning/milestone-2-event-ingestion.md)
