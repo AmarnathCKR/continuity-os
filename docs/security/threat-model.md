@@ -18,14 +18,18 @@ Skeleton. Each milestone fills in the rows it affects. "Planned" means no protec
 | Forged or misused access token | Signature, algorithm, issuer, audience, authorized party and expiry checks | 1 | Active. A stolen token still works until it expires, at most 5 minutes |
 | Account takeover through a reused email | Users matched by issuer and subject, never by email | 1 | Active |
 | Public sign-in client misused | Confidential client, PKCE S256, single-use refresh tokens | 1 | Active in the local realm |
-| Stolen agent credential | Scoped, hashed, revocable credentials | 2 | Planned |
-| Malicious or oversized events | Schema validation, size and rate limits | 2 | Planned |
-| Event or action replay | Deduplication and idempotency keys | 2, 6 | Planned |
+| Stolen agent credential | One environment per credential, stored as a hash, 90-day expiry, `cos_agent_` prefix for secret scanning, token never logged. Revocation waits for in-flight batches and cannot be starved; events record the credential that sent them ([ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md)) | 2 | Planned. No quarantine for events already sent |
+| Malicious or oversized events | Envelope validation; size, count, depth and number limits; no `\u0000`, lone surrogates, duplicate keys or invalid UTF-8, so the gateway and PostgreSQL read the same event; one bad event never aborts its batch ([ADR-0006](../adr/0006-event-envelope.md)) | 2 | Planned |
+| Event or action replay | Unique event identity per environment and service; a reused ID with different content is rejected, not merged ([ADR-0006](../adr/0006-event-envelope.md#5-identity-duplicates-and-conflicts)); consumers record each message once | 2, 6 | Planned |
 | Unsafe contract expression | Typed operators, no code evaluation | 3 | Planned |
 | Evidence tampering or export | Append-only records, checksums, audit | 4 | Planned |
 | Unauthorized experiment target | Environment and service allowlist; no production environments | 1, 5 | Partial: the API and database refuse production environments; the allowlist is planned |
 | Unsafe recovery or spoofed approval | Typed actions, single-use human approval | 6 | Planned |
-| Privilege escalation through workers | Per-worker least privilege, explicit tenant context | 2, 6 | Planned |
+| Privilege escalation through workers | One database role per process, each refused at startup if over-privileged or given another role's URL; no role can change an event; the relay is the only cross-tenant reader, limited to event attributes and checked by the catalog test ([ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md#5-database-roles)) | 2, 6 | Planned |
+| Forged or altered stream messages | Messages carry no `data`; the worker sets the tenant from the message, row-level security and a composite foreign key must agree, and it records only the stored event; mismatches go to the dead-letter topic ([ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md#7-worker)) | 2 | Planned |
+| Event flood from one producer or organization | Limits per address, credential, organization and gateway, counted in events and bytes, with fair sharing of the gateway's budget. Address limits apply before the database; credential, organization and gateway limits before the body is read or validated ([ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md#3-limits)). Limits are per gateway instance, and no retention job exists yet | 2 | Planned |
+| Script injection through event data in the console | `data`, `source` and `dataschema` rendered as escaped text, never as links, under the existing content security policy | 2 | Planned |
+| Tampering through the local broker | Kafka has no authentication locally: a local process could read event attributes or move consumer offsets. Only the client port is published, on loopback; events stay complete in PostgreSQL. Shared environments need TLS, authentication and ACLs | 2 | Accepted for local development |
 | SSRF through integrations | No user-supplied URLs; adapter allowlist | 6 | Planned |
 | Prompt injection through evidence | Read-only AI, evidence treated as untrusted data | 7 | Planned |
 | Compromised dependency or image | Lockfile, pinned image tags, audits | 0 | Partial: no image scanning |
