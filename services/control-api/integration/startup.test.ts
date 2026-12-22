@@ -8,6 +8,7 @@ import { TenantDatabase } from "../src/database.ts";
 import { AppError } from "../src/errors.ts";
 import { createTestApp, TEST_ENV } from "../src/testing.ts";
 import { createTestDatabase, query, type TestDatabase } from "./harness.ts";
+import { findIsolationProblems } from "./isolation-catalog.ts";
 
 let database: TestDatabase;
 before(async () => {
@@ -65,6 +66,13 @@ test("the API refuses every role that could bypass isolation", async (t) => {
     [`test_member_${suffix}`]: "IN ROLE continuityos_migrator",
     // NOINHERIT still allows SET ROLE.
     [`test_noinherit_${suffix}`]: "NOINHERIT IN ROLE continuityos_migrator",
+    // Another role's privileges, though neither role is privileged itself.
+    [`test_reader_${suffix}`]: "IN ROLE pg_read_all_data",
+    [`test_relay_${suffix}`]: "IN ROLE continuityos_relay",
+    // Can read every tenant's data by streaming the database.
+    [`test_replication_${suffix}`]: "REPLICATION",
+    // Logs in as itself and switches to the runtime role: only the login role shows it.
+    [`test_switch_${suffix}`]: "IN ROLE continuityos_app",
   };
   const urls = [database.adminUrl, database.migratorUrl];
   try {
@@ -79,6 +87,10 @@ test("the API refuses every role that could bypass isolation", async (t) => {
       url.password = suffix;
       urls.push(url.href);
     }
+    await query(
+      database.adminUrl,
+      `ALTER ROLE test_switch_${suffix} SET role = 'continuityos_app'`,
+    );
     for (const url of urls) {
       const { code, output } = await start(t, url, 8080);
       const role = new URL(url).username;
@@ -192,6 +204,8 @@ test("migrations can be undone and applied again", async () => {
     undone.length,
   );
   assert.deepEqual(await objects(), original);
+  // Grants and policies too: a down migration must not leave any behind for the next up.
+  assert.deepEqual(await findIsolationProblems(database), []);
   assert.deepEqual(await migrate(database.migratorUrl, "up"), []);
 });
 

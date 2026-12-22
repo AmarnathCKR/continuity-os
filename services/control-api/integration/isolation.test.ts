@@ -37,7 +37,7 @@ const count = async (context: Record<string, string>, table: string) =>
   });
 
 test("every table follows the isolation rules", async () => {
-  assert.deepEqual(await findIsolationProblems(database.adminUrl), []);
+  assert.deepEqual(await findIsolationProblems(database), []);
 });
 
 test("the isolation rules detect unsafe tables", async () => {
@@ -55,13 +55,38 @@ test("the isolation rules detect unsafe tables", async () => {
        GRANT DELETE ON not_forced TO continuityos_app;
        CREATE TABLE no_tenant (id uuid);
        CREATE FUNCTION elevated() RETURNS int LANGUAGE sql SECURITY DEFINER RETURN 1;
-       GRANT SELECT ON schema_migrations TO continuityos_app;`,
+       GRANT SELECT ON schema_migrations TO continuityos_app;
+
+       -- A second cross-tenant policy, and the named exceptions widened.
+       CREATE POLICY second_exception ON event_outbox FOR SELECT TO continuityos_worker USING (true);
+       CREATE POLICY tenant_or_anything ON projects
+         USING (tenant_id = current_tenant_id() OR true);
+       ALTER POLICY tenant_isolation ON agent_credentials TO public;
+       ALTER POLICY worker_only ON consumer_attempts TO public;
+       ALTER POLICY by_agent_token_hash ON agent_credentials
+         USING (current_tenant_id() IS NULL OR token_hash IS NOT NULL);
+
+       -- Grants beyond ADR-0008, section 5, and one taken away.
+       GRANT UPDATE (type) ON event_inbox TO continuityos_worker;
+       GRANT TRUNCATE ON event_inbox TO PUBLIC;
+       GRANT DELETE ON event_outbox TO continuityos_ingest;
+       GRANT SELECT (data) ON event_inbox TO continuityos_relay;
+       GRANT INSERT ON event_outbox TO continuityos_relay;
+       GRANT UPDATE (tenant_id) ON event_outbox TO continuityos_relay;
+       REVOKE INSERT ON event_outbox FROM continuityos_ingest;
+       GRANT SELECT ON correlation_summaries TO continuityos_app WITH GRANT OPTION;
+
+       -- Ways around row-level security, and a relay policy that does more than read.
+       CREATE VIEW owner_rights AS SELECT id FROM organizations;
+       CREATE MATERIALIZED VIEW snapshot AS SELECT id FROM organizations;
+       DROP POLICY relay_reads_events ON event_inbox;
+       CREATE POLICY relay_reads_events ON event_inbox USING (true);`,
     );
     await query(
       unsafe.adminUrl,
       "CREATE TABLE superuser_owned (tenant_id uuid NOT NULL)",
     );
-    const problems = await findIsolationProblems(unsafe.adminUrl);
+    const problems = await findIsolationProblems(unsafe);
     for (const expected of [
       "unprotected: row-level security is not enabled",
       "unprotected: no policy",
@@ -75,6 +100,25 @@ test("the isolation rules detect unsafe tables", async () => {
       "elevated: function runs with its owner's privileges",
       "schema_migrations: runtime role has access",
       "superuser_owned: wrong owner",
+      "event_outbox: policy second_exception ignores the tenant",
+      "projects: policy tenant_or_anything ignores the tenant",
+      "event_inbox: policy relay_reads_events must apply to continuityos_relay only",
+      "agent_credentials: policy tenant_isolation must apply to continuityos_app only",
+      "consumer_attempts: policy worker_only must apply to continuityos_worker only",
+      "agent_credentials: policy by_agent_token_hash must apply only before a tenant is set",
+      "unexpected grant: continuityos_worker UPDATE event_inbox(type)",
+      "unexpected grant: PUBLIC TRUNCATE event_inbox",
+      "missing grant: continuityos_ingest INSERT event_outbox(record_id,tenant_id)",
+      "continuityos_worker can change events",
+      "continuityos_app can change events",
+      "continuityos_ingest can delete queue rows",
+      "continuityos_relay can read data",
+      "continuityos_relay can INSERT",
+      "continuityos_relay can change a queue row's tenant",
+      "unexpected grant: continuityos_app SELECT correlation_summaries WITH GRANT OPTION",
+      "owner_rights: view does not use security_invoker",
+      "snapshot: materialized views bypass row-level security",
+      "event_inbox: policy relay_reads_events has the wrong command",
     ]) {
       assert.ok(problems.includes(expected), `not detected: ${expected}`);
     }

@@ -28,9 +28,19 @@ export interface TestDatabase {
     context: Record<string, string>,
     run: (client: pg.ClientBase) => Promise<T>,
   ): Promise<T>;
+  /** Runs one transaction as an ingestion role, logged in with its own password. */
+  asRole<T>(
+    role: IngestionRole,
+    context: Record<string, string>,
+    run: (client: pg.ClientBase) => Promise<T>,
+  ): Promise<T>;
+  readonly roleUrls: Readonly<Record<IngestionRole, string>>;
   open(overrides?: Record<string, string>): TenantDatabase;
   drop(): Promise<void>;
 }
+
+export type IngestionRole =
+  "continuityos_ingest" | "continuityos_relay" | "continuityos_worker";
 
 /** Creates an empty, migrated database that only the calling test file uses. */
 export async function createTestDatabase(): Promise<TestDatabase> {
@@ -41,7 +51,21 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     "POSTGRES_PASSWORD",
     "DATABASE_URL",
     "DATABASE_MIGRATOR_URL",
+    "INGEST_DATABASE_URL",
+    "RELAY_DATABASE_URL",
+    "WORKER_DATABASE_URL",
   ]);
+  for (const key of [
+    "DATABASE_URL",
+    "DATABASE_MIGRATOR_URL",
+    "INGEST_DATABASE_URL",
+    "RELAY_DATABASE_URL",
+    "WORKER_DATABASE_URL",
+  ] as const)
+    if (!env[key])
+      throw new Error(
+        `${key} is missing from .env. Run make setup, then make db-bootstrap.`,
+      );
   const name = `continuityos_test_${randomBytes(6).toString("hex")}`;
   const admin = new URL("postgresql://localhost");
   admin.hostname = env.POSTGRES_HOST ?? "localhost";
@@ -57,6 +81,11 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   const adminUrl = on(admin, name);
   const appUrl = on(env.DATABASE_URL ?? "", name);
   const migratorUrl = on(env.DATABASE_MIGRATOR_URL ?? "", name);
+  const roleUrls = {
+    continuityos_ingest: on(env.INGEST_DATABASE_URL ?? "", name),
+    continuityos_relay: on(env.RELAY_DATABASE_URL ?? "", name),
+    continuityos_worker: on(env.WORKER_DATABASE_URL ?? "", name),
+  };
 
   await query(maintenanceUrl, `CREATE DATABASE ${name} TEMPLATE template0`);
   const drop = () =>
@@ -83,6 +112,8 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     adminUrl,
     config,
     asApp: (context, run) => inTransaction(appUrl, context, run),
+    asRole: (role, context, run) => inTransaction(roleUrls[role], context, run),
+    roleUrls,
     open: (overrides = {}) =>
       new TenantDatabase(
         loadConfig({ ...TEST_ENV, DATABASE_URL: appUrl, ...overrides }),

@@ -163,7 +163,11 @@ export class TenantDatabase {
     }
   }
 
-  /** Refuses any role that could bypass or switch off row-level security, directly or by SET ROLE. */
+  /**
+   * Refuses any role that could bypass or switch off row-level security, directly or by SET ROLE, and
+   * any login that switched to the runtime role from another. These are the rules of
+   * `continuityos.role_problems()`, which the ingestion services use; a test keeps the two in step.
+   */
   async assertRestrictedRole(): Promise<void> {
     let restricted: boolean | undefined;
     try {
@@ -191,20 +195,42 @@ export class TenantDatabase {
   }
 }
 
-const RESTRICTED_ROLE_QUERY = `
+/**
+ * True when neither the session's login role nor its current role, nor any role either can become, could
+ * bypass tenant isolation. Written out rather than calling `continuityos.role_problems()`, so the API
+ * also refuses a role before migrations have run; an integration test keeps the two in step.
+ */
+export const RESTRICTED_ROLE_QUERY = `
   SELECT NOT EXISTS (
     SELECT FROM pg_roles AS r
-    WHERE pg_has_role(current_user, r.oid, 'MEMBER')
+    WHERE (pg_has_role(current_user, r.oid, 'MEMBER') OR pg_has_role(session_user, r.oid, 'MEMBER'))
       AND (
-        r.rolsuper OR r.rolbypassrls OR r.rolcreaterole
+        -- Any other role it can become brings that role's privileges, such as pg_read_all_data.
+        r.rolname <> current_user
+        OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication
+        OR r.rolname = 'continuityos_migrator'
+        OR has_schema_privilege(r.oid, 'continuityos', 'CREATE')
+        OR has_database_privilege(r.oid, current_database(), 'CREATE')
+        -- A grant on a protected setting, such as session_replication_role.
+        OR EXISTS (
+          SELECT FROM pg_parameter_acl AS p, aclexplode(p.paracl) AS g
+          WHERE g.grantee IN (r.oid, 0)
+        )
         OR EXISTS (
           SELECT FROM pg_namespace AS n
           WHERE n.nspname = 'continuityos' AND n.nspowner = r.oid
         )
         OR EXISTS (
           SELECT FROM pg_class AS c
-          JOIN pg_namespace AS n ON n.oid = c.relnamespace
-          WHERE n.nspname = 'continuityos' AND c.relowner = r.oid
+          WHERE c.relnamespace = 'continuityos'::regnamespace AND c.relowner = r.oid
+        )
+        OR EXISTS (
+          SELECT FROM pg_proc AS f
+          WHERE f.pronamespace = 'continuityos'::regnamespace AND f.proowner = r.oid
+        )
+        OR EXISTS (
+          SELECT FROM pg_type AS t
+          WHERE t.typnamespace = 'continuityos'::regnamespace AND t.typowner = r.oid
         )
       )
   ) AS restricted`;

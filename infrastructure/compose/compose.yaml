@@ -13,6 +13,9 @@ services:
       MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?run make setup}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run make setup}
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?run make setup}
+      INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD:?run make setup}
+      RELAY_DB_PASSWORD: ${RELAY_DB_PASSWORD:?run make setup}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?run make setup}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:

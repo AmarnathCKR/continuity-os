@@ -3,9 +3,9 @@
 | Symptom | Cause and fix |
 |---|---|
 | `run make setup` error from Compose | `.env` is missing or lacks a value. Run `make setup`, or compare it with `.env.example`. |
-| Password authentication failed | `.env` was recreated after the database volume. Run `make db-bootstrap` to apply its passwords to the migration, application and Keycloak roles. |
+| Password authentication failed | `.env` was recreated after the database volume, or predates a role. Run `make setup`, then `make db-bootstrap`, which applies `.env`'s passwords to every role and creates missing ones. Data is kept. |
 | `DATABASE_MIGRATOR_URL is not set`, Compose says `run make setup`, or the API names a missing setting such as `AGENT_CREDENTIAL_TTL_DAYS` | `.env` predates a new setting. Run `make setup`, which adds missing settings and keeps current ones. |
-| Migration fails because a role or schema is missing | The volume predates the migration role. Run `make db-bootstrap`, then `make migrate`. |
+| Migration fails because a role or schema is missing | The volume predates a role. Run `make setup` and `make db-bootstrap`, then `make migrate`. |
 | The API says its role can bypass tenant isolation | `DATABASE_URL` uses the wrong role. It must use `continuityos_app`. Do not work around this check. |
 | Port already in use | Change `POSTGRES_PORT`, `REDIS_PORT` or `KEYCLOAK_PORT` in `.env`, and the matching URLs. |
 | Realm file changes have no effect, or the client secret is rejected | Keycloak imports the realm only if it does not exist. Run `make keycloak-bootstrap`, which applies the file to the existing realm. It does not change existing protocol mappers; for those, use `make infra-reset`. |
@@ -52,7 +52,18 @@ through `/organizations/{org}/agent-credentials`; the console page arrives in Mi
 |---|---|---|
 | `POSTGRES_USER` (superuser) | `make db-bootstrap` and test setup only | `POSTGRES_PASSWORD` |
 | `continuityos_migrator` | `make migrate`, `make migrate-down` | `DATABASE_MIGRATOR_URL` |
-| `continuityos_app` | Services | `DATABASE_URL` |
+| `continuityos_app` | Control API | `DATABASE_URL` |
+| `continuityos_ingest` | Ingestion gateway (task 05) | `INGEST_DATABASE_URL` |
+| `continuityos_relay` | Outbox relay (task 09). The one role that reads every tenant: event attributes and the queue, never `data` | `RELAY_DATABASE_URL` |
+| `continuityos_worker` | Event worker (task 10) | `WORKER_DATABASE_URL` |
+
+`SELECT continuityos.role_problems()` lists anything that would let the session bypass tenant isolation:
+a forbidden property of the role it logged in as or uses, or any other role it can become. An empty list
+means none. The ingestion services will refuse to start unless it is empty, and
+the isolation catalog test runs it for every role. The control API runs the same rules in its own
+startup query, so it can refuse a role before migrations exist; a test keeps the two in step.
+The catalog test also compares each role's grants with a reviewed list in
+`services/control-api/integration/isolation-catalog.ts`.
 
 To undo a migration, run `make migrate-down`. It reverses one migration and deletes the data in any
 table that the migration created.
