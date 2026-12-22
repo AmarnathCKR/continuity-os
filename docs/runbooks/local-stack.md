@@ -7,6 +7,9 @@
 | `DATABASE_MIGRATOR_URL is not set`, Compose says `run make setup`, or the API names a missing setting such as `AGENT_CREDENTIAL_TTL_DAYS` | `.env` predates a new setting. Run `make setup`, which adds missing settings and keeps current ones. |
 | Migration fails because a role or schema is missing | The volume predates a role. Run `make setup` and `make db-bootstrap`, then `make migrate`. |
 | The API says its role can bypass tenant isolation | `DATABASE_URL` uses the wrong role. It must use `continuityos_app`. Do not work around this check. |
+| The ingestion gateway says settings meant for other processes are in the environment | It was started with more of `.env` than its own settings, or with a `PG*` variable such as `PGPASSWORD`. Start it with `make gateway`, which passes only those in `services/ingestion-gateway/internal/config/settings.json`. |
+| The ingestion gateway says its session must not run it | `INGEST_DATABASE_URL` must log in as `continuityos_ingest`, and `continuityos.role_problems()` must find nothing. If a `log_parameter_max_length` setting is named, run `make db-bootstrap`. If `role_problems()` does not exist, run `make migrate`. Do not work around these checks. |
+| The ingestion gateway says `INGEST_HOST` is invalid | It must be a loopback address such as `127.0.0.1`. Agent tokens are bearer tokens and the gateway serves plain HTTP. |
 | Port already in use | Change `POSTGRES_PORT`, `REDIS_PORT` or `KEYCLOAK_PORT` in `.env`, and the matching URLs. |
 | Realm file changes have no effect, or the client secret is rejected | Keycloak imports the realm only if it does not exist. Run `make keycloak-bootstrap`, which applies the file to the existing realm. It does not change existing protocol mappers; for those, use `make infra-reset`. |
 | A test user cannot sign in | Run `make keycloak-bootstrap`. It resets the password of `alice`, `bob` and `carol` to `DEV_USER_PASSWORD`. |
@@ -53,14 +56,16 @@ through `/organizations/{org}/agent-credentials`; the console page arrives in Mi
 | `POSTGRES_USER` (superuser) | `make db-bootstrap` and test setup only | `POSTGRES_PASSWORD` |
 | `continuityos_migrator` | `make migrate`, `make migrate-down` | `DATABASE_MIGRATOR_URL` |
 | `continuityos_app` | Control API | `DATABASE_URL` |
-| `continuityos_ingest` | Ingestion gateway (task 05) | `INGEST_DATABASE_URL` |
+| `continuityos_ingest` | Ingestion gateway (`make gateway`) | `INGEST_DATABASE_URL` |
 | `continuityos_relay` | Outbox relay (task 09). The one role that reads every tenant: event attributes and the queue, never `data` | `RELAY_DATABASE_URL` |
 | `continuityos_worker` | Event worker (task 10) | `WORKER_DATABASE_URL` |
 
 `SELECT continuityos.role_problems()` lists anything that would let the session bypass tenant isolation:
 a forbidden property of the role it logged in as or uses, or any other role it can become. An empty list
-means none. The ingestion services will refuse to start unless it is empty, and
-the isolation catalog test runs it for every role. The control API runs the same rules in its own
+means none. The ingestion gateway refuses to start unless it is empty, and checks every new connection
+the same way; the relay and worker will too. The gateway also refuses a session whose
+`log_parameter_max_length` or `log_parameter_max_length_on_error` is not 0. The isolation catalog test
+runs `role_problems()` for every role. The control API runs the same rules in its own
 startup query, so it can refuse a role before migrations exist; a test keeps the two in step.
 The catalog test also compares each role's grants with a reviewed list in
 `services/control-api/integration/isolation-catalog.ts`.
@@ -68,8 +73,9 @@ The catalog test also compares each role's grants with a reviewed list in
 To undo a migration, run `make migrate-down`. It reverses one migration and deletes the data in any
 table that the migration created.
 
-Integration tests create databases named `continuityos_test_*` and remove them afterwards. If a run is
-killed, a leftover one is safe to drop.
+Integration tests create databases named `continuityos_test_*`, and the gateway's tests create roles
+named `test_gateway_*`, and remove them afterwards. If a run is killed, leftover ones are safe to drop:
+for a role, `DROP OWNED BY` it in each leftover database first, or drop those databases.
 
 ## Stopping
 
