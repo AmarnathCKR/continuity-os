@@ -37,6 +37,7 @@ make gateway    # the ingestion gateway on http://127.0.0.1:8090
 make simulate   # sample checkouts, sent through a proxy that loses some answers
 make events-up  # Kafka, for the event stream; about 330 MB of memory
 make relay      # publishes stored events to Kafka
+make worker     # builds correlation summaries from the stream
 ```
 
 Open <http://localhost:3000> and sign in as `alice`, `bob` or `carol`. They share
@@ -52,7 +53,7 @@ keeps your data.
 |---|---|---|
 | `make check` | Hygiene, policy, lint, types, unit tests, stale `openapi.json` or API client. CI runs it | Nothing running |
 | `make test-integration` | The API against PostgreSQL: every route with every role, cross-tenant access and races | `make infra-up` |
-| `make test-events` | The relay against the real Kafka: crashes, outages and unpublishable events | `make infra-up` and `make events-up` |
+| `make test-events` | The relay and the event worker against the real Kafka: crashes, outages and bad messages | `make infra-up` and `make events-up` |
 | `make test-keycloak` | Tokens and sign-in against the real Keycloak | `make keycloak-bootstrap` |
 | `make test-console` | Console sessions, refresh and outages against Redis and Keycloak | `make keycloak-bootstrap` |
 | `make test-browser` | Console pages, and sign-in in Chromium, Firefox and WebKit | Port 3000 free |

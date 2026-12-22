@@ -1,8 +1,8 @@
 # Event ingestion architecture
 
 **Partly built.** The ingestion gateway, its tables, agent credentials, the read API, the TypeScript SDK, the sample
-shop, Kafka and the relay exist. The event worker and the console's event explorer do not yet, so the list of
-correlations stays empty. This page describes the Milestone 2 design in
+shop, Kafka, the relay and the event worker exist. Replaying dead letters and the console's event explorer do not
+yet. This page describes the Milestone 2 design in
 [ADR-0006](../adr/0006-event-envelope.md),
 [ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md) and
 [ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md). The
@@ -46,6 +46,30 @@ sequenceDiagram
 After the commit, the event is visible in the explorer. The relay publishes its attributes to Kafka. The
 worker reads the stored event and adds it to its correlation summary. Both steps can repeat without
 changing the result.
+
+## Processing a message
+
+```mermaid
+sequenceDiagram
+  participant K as Kafka
+  participant W as Event worker
+  participant D as PostgreSQL
+  K->>W: Message: key, attributes, no data
+  opt First message of a partition after a start or rebalance
+    W->>D: Count this start at its offset
+  end
+  W->>D: BEGIN, set the tenant from the value
+  W->>D: Read the stored event and compare it with the message
+  W->>D: Insert into processed_events
+  opt Not processed before
+    W->>D: Update the correlation summary from the stored event
+  end
+  W->>D: COMMIT
+  opt Unknown, altered or repeatedly failing: rolled back instead
+    W->>K: Dead letter with reason headers, confirmed
+  end
+  W->>K: Commit the offset, confirmed
+```
 
 ## Ownership
 

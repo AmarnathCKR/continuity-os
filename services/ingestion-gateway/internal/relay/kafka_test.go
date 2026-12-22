@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testkafka"
 	"github.com/jackc/pgx/v5"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -29,61 +30,13 @@ import (
 // These tests need the Kafka of `make events-up`. `make test-events` runs them; CI does not (ADR-0007, section 10).
 // Each uses a topic of its own, which it deletes.
 
-func brokerAddress() string {
-	if address := os.Getenv("TEST_KAFKA_BROKER"); address != "" {
-		return address
-	}
-	return "127.0.0.1:9092"
-}
-
-func admin(t *testing.T) *kgo.Client {
-	t.Helper()
-	client, err := kgo.NewClient(kgo.SeedBrokers(brokerAddress()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := client.Ping(ctx); err != nil {
-		t.Fatalf("Kafka does not answer at %s: run `make events-up`: %v", brokerAddress(), err)
-	}
-	return client
-}
+var (
+	brokerAddress = testkafka.Address
+	admin         = testkafka.Admin
+)
 
 func newTopic(t *testing.T, configs map[string]string) string {
-	t.Helper()
-	client := admin(t)
-	name := "continuityos-test-" + testdb.Random(6)
-	topic := kmsg.NewCreateTopicsRequestTopic()
-	topic.Topic, topic.NumPartitions, topic.ReplicationFactor = name, 3, 1
-	for key, value := range configs {
-		config := kmsg.NewCreateTopicsRequestTopicConfig()
-		config.Name, config.Value = key, &value
-		topic.Configs = append(topic.Configs, config)
-	}
-	request := kmsg.NewCreateTopicsRequest()
-	request.Topics = append(request.Topics, topic)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	response, err := request.RequestWith(ctx, client)
-	if err == nil {
-		err = kerr.ErrorForCode(response.Topics[0].ErrorCode)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		remove := kmsg.NewDeleteTopicsRequest()
-		remove.TopicNames = []string{name}
-		target := kmsg.NewDeleteTopicsRequestTopic()
-		target.Topic = &name
-		remove.Topics = append(remove.Topics, target)
-		_, _ = remove.RequestWith(ctx, client)
-	})
-	return name
+	return testkafka.NewTopic(t, 3, configs)
 }
 
 // consumer collects everything on a topic from its start.

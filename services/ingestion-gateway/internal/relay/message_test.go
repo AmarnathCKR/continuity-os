@@ -2,8 +2,10 @@ package relay
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"testing"
 	"time"
 
@@ -88,27 +90,50 @@ func TestOnlyAMessagesOwnFailuresCountAgainstIt(t *testing.T) {
 		kerr.TopicAuthorizationFailed: "TOPIC_AUTHORIZATION_FAILED", kerr.CorruptMessage: "CORRUPT_MESSAGE",
 		// The clocks of this machine and the broker differ, which says nothing about the row.
 		kerr.InvalidTimestamp: "INVALID_TIMESTAMP",
-		errUnconfirmed:        "timed out", context.DeadlineExceeded: "timed out",
+		broker.ErrUnconfirmed: "timed out", context.DeadlineExceeded: "timed out",
 		io.ErrUnexpectedEOF: "no connection", errors.New("dial tcp secret-host"): "no connection",
 	} {
 		classified := classify(err)
 		var rejected *RejectedError
-		if classified == nil || errors.As(classified, &rejected) || describe(classified) != want {
-			t.Errorf("%v: got %v, described as %q", err, classified, describe(classified))
+		if classified == nil || errors.As(classified, &rejected) || broker.Describe(classified) != want {
+			t.Errorf("%v: got %v, described as %q", err, classified, broker.Describe(classified))
 		}
 	}
 }
 
-func TestBackoffDoublesToItsLimitAndResets(t *testing.T) {
-	b := backoff{first: 500, longest: 3000}
-	for _, want := range []time.Duration{500, 1000, 2000, 3000, 3000} {
-		if got := b.wait(); got != want {
-			t.Fatalf("got %d, want %d", got, want)
+// The event worker has its own definition of the message, and is tested against the same file.
+func TestMessagesMatchTheSharedFixture(t *testing.T) {
+	raw, err := os.ReadFile("../../../../packages/event-schema/fixtures/stream-messages.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Cases []struct {
+			Name   string
+			Record struct {
+				ID, TenantID, ProjectID, SystemID, EnvironmentID, ServiceID string
+				EventID, Source, Type, CorrelationID, CausationID           string
+				Traceparent                                                 string
+				EventTime, ReceivedAt                                       time.Time
+			}
+			Key, Value string
 		}
 	}
-	b.reset()
-	if got := b.wait(); got != 500 {
-		t.Fatalf("got %d after a reset", got)
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	if len(file.Cases) < 5 {
+		t.Fatalf("only %d cases", len(file.Cases))
+	}
+	for _, c := range file.Cases {
+		r := c.Record
+		m, err := event{RecordID: r.ID, TenantID: r.TenantID, ProjectID: r.ProjectID, SystemID: r.SystemID,
+			EnvironmentID: r.EnvironmentID, ServiceID: r.ServiceID, EventID: r.EventID, Source: r.Source, Type: r.Type,
+			EventTime: at(r.EventTime), ReceivedAt: at(r.ReceivedAt), CorrelationID: r.CorrelationID,
+			CausationID: r.CausationID, Traceparent: r.Traceparent}.message()
+		if err != nil || string(m.Key) != c.Key || string(m.Value) != c.Value {
+			t.Errorf("%s: %v\ngot  %s %s\nwant %s %s", c.Name, err, m.Key, m.Value, c.Key, c.Value)
+		}
 	}
 }
 
@@ -124,7 +149,7 @@ func TestThePublisherNeverLeavesThisMachine(t *testing.T) {
 	short, stop := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer stop()
 	for _, err := range p.Publish(short, []Message{{RecordID: "1", Value: []byte("{}")}, {RecordID: "2", Value: []byte("{}")}}) {
-		if !errors.Is(err, broker.ErrRemote) || describe(err) != "the broker is not on this machine" {
+		if !errors.Is(err, broker.ErrRemote) || broker.Describe(err) != "the broker is not on this machine" {
 			t.Errorf("got %v", err)
 		}
 	}

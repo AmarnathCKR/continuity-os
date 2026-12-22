@@ -61,7 +61,8 @@ through `/organizations/{org}/agent-credentials`; the console page arrives in Mi
 
 ## Event stream
 
-`make events-up` starts Kafka and creates its topics; it is safe to repeat. `make relay` then publishes stored events.
+`make events-up` starts Kafka and creates its topics; it is safe to repeat. `make relay` then publishes stored events,
+and `make worker` builds correlation summaries from them.
 `make events-down` stops Kafka and keeps its data. Kafka uses about 330 MB of memory. It has no authentication, so it
 listens on this machine only.
 
@@ -72,6 +73,14 @@ listens on this machine only.
 | The relay says Kafka is unavailable, with `the broker is not on this machine` | The broker advertises another address than 127.0.0.1. Use the broker of `make events-up`. |
 | The relay says it is standing by | Another relay is active. That is normal, and only one is needed. |
 | The relay says its session must not run it, and names `transaction_timeout` | Run `make db-bootstrap`. |
+| The worker refuses `KAFKA_CONSUMER_GROUP` | `make setup` keeps old values. In `.env`, set `KAFKA_CONSUMER_GROUP=continuityos-correlation-projector`. |
+| The worker says `WORKER_MAX_ATTEMPTS` is missing | Run `make setup`, which adds new settings. |
+| The worker says its role lacks a privilege, or that the event tables are not those of this version | Run `make migrate`. No message was dead-lettered for it. |
+| The worker says the stream failed | The code is Kafka's, as for the relay above. `ILLEGAL_GENERATION` or `UNKNOWN_MEMBER_ID` means that Kafka gave its partitions to another worker, for example after the Mac slept. It joins again by itself. |
+| The worker says the stream failed, with `a batch expands too much to be read` | It has dead-lettered a batch that the relay did not write, and reads on after it. |
+| The worker says the database is unavailable | It waits, and no message is blamed. Run `make infra-up`. |
+| A restarted worker does nothing for 10 seconds | Kafka is waiting for the crashed one before it gives its partitions away. |
+| Correlations are missing or behind | Check that `make relay` and `make worker` run, then the lag and the dead letters below. |
 
 These commands need a PostgreSQL prompt as the relay's role, which sees every organization's queue but no event data:
 
@@ -104,6 +113,31 @@ SELECT id, tenant_id FROM continuityos.event_inbox ON CONFLICT (record_id) DO NO
 
 Consumers ignore events they have already handled, so queueing too many is safe.
 
+### Consumer lag and dead letters
+
+How far the worker is behind, by partition (`LAG`):
+
+```sh
+docker exec -e KAFKA_HEAP_OPTS=-Xmx128m continuityos-kafka-1 /opt/kafka/bin/kafka-consumer-groups.sh \
+  --bootstrap-server kafka:19092 --describe --group continuityos-correlation-projector
+```
+
+The dead letters, with their reasons. It commits nothing, and ends with a `TimeoutException`
+after five seconds without a message:
+
+```sh
+docker exec -e KAFKA_HEAP_OPTS=-Xmx128m continuityos-kafka-1 /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:19092 --topic continuity.events.dlq.v1 --from-beginning --timeout-ms 5000 \
+  --formatter-property print.offset=true --formatter-property print.headers=true
+```
+
+The [worker's README](../../services/event-worker/README.md#dead-letters) explains the reason codes. Kafka keeps dead
+letters for 7 days. The events themselves stay in PostgreSQL, so none is lost, but a dead-lettered event is missing
+from its summary. Once the cause is fixed, queue the event again with the statement above, adding
+`WHERE id = '…'` with the `cosrecordid` of the dead letter. `make dlq-replay` arrives in task 10c.
+
+`UNKNOWN_RECORD` for many messages usually means that the database was reset but Kafka was not. They are harmless.
+
 ## Database roles
 
 | Role | Used by | Credentials |
@@ -113,12 +147,12 @@ Consumers ignore events they have already handled, so queueing too many is safe.
 | `continuityos_app` | Control API | `DATABASE_URL` |
 | `continuityos_ingest` | Ingestion gateway (`make gateway`) | `INGEST_DATABASE_URL` |
 | `continuityos_relay` | Outbox relay (task 09). The one role that reads every tenant: event attributes and the queue, never `data` | `RELAY_DATABASE_URL` |
-| `continuityos_worker` | Event worker (task 10) | `WORKER_DATABASE_URL` |
+| `continuityos_worker` | Event worker (`make worker`). It reads event attributes, never `data`, of the organization that each message names | `WORKER_DATABASE_URL` |
 
 `SELECT continuityos.role_problems()` lists anything that would let the session bypass tenant isolation:
 a forbidden property of the role it logged in as or uses, or any other role it can become. An empty list
-means none. The ingestion gateway refuses to start unless it is empty, and checks every new connection
-the same way; the relay and worker will too. The gateway also refuses a session whose
+means none. The gateway, the relay and the worker refuse to start unless it is empty, and check every new
+connection the same way. The gateway also refuses a session whose
 `log_parameter_max_length` or `log_parameter_max_length_on_error` is not 0. The isolation catalog test
 runs `role_problems()` for every role. The control API runs the same rules in its own
 startup query, so it can refuse a role before migrations exist; a test keeps the two in step.

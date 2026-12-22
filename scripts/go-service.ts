@@ -4,25 +4,27 @@ import { fileURLToPath } from "node:url";
 import { readRootEnv } from "./root-env.ts";
 
 /**
- * Builds and runs a program of the ingestion-gateway module with only its own settings from .env. Each refuses to
- * start if another process's database credentials reach it (ADR-0008, section 5), and .env holds all of them.
- * Usage: node scripts/go-service.ts gateway|relay
+ * Builds and runs a Go program with only its own settings from .env. Each refuses to start if another process's
+ * database credentials reach it (ADR-0008, section 5), and .env holds all of them.
+ * Usage: node scripts/go-service.ts gateway|relay|worker
  */
-const SETTINGS = {
-  gateway: "settings.json",
-  relay: "relay-settings.json",
+const PROGRAMS = {
+  gateway: { module: "ingestion-gateway", settings: "settings.json" },
+  relay: { module: "ingestion-gateway", settings: "relay-settings.json" },
+  worker: { module: "event-worker", settings: "settings.json" },
 } as const;
-const name = process.argv[2] as keyof typeof SETTINGS;
-if (!Object.hasOwn(SETTINGS, name)) {
-  console.error(`Usage: go-service.ts ${Object.keys(SETTINGS).join("|")}`);
+const name = process.argv[2] as keyof typeof PROGRAMS;
+if (!Object.hasOwn(PROGRAMS, name)) {
+  console.error(`Usage: go-service.ts ${Object.keys(PROGRAMS).join("|")}`);
   process.exit(2);
 }
 
+const { module, settings } = PROGRAMS[name];
 const service = fileURLToPath(
-  new URL("../services/ingestion-gateway/", import.meta.url),
+  new URL(`../services/${module}/`, import.meta.url),
 );
 const keys: string[] = JSON.parse(
-  readFileSync(`${service}internal/config/${SETTINGS[name]}`, "utf8"),
+  readFileSync(`${service}internal/config/${settings}`, "utf8"),
 );
 
 const build = spawnSync("go", ["build", "-o", `bin/${name}`, `./cmd/${name}`], {

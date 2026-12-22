@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/config"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/broker"
 	"github.com/AmarnathCKR/continuity-os/services/internal/platform/logging"
 	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/retry"
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -94,16 +96,16 @@ func Run(ctx context.Context, opts Options) error {
 		return fmt.Errorf("cannot connect to PostgreSQL (%s). Is it running? See `make infra-up`", postgres.Describe(err))
 	}
 	r.log.Info("relay started", slog.String("topic", cfg.Topic))
-	retry := backoff{first: r.intervals.FirstBackoff, longest: r.intervals.LongestBackoff}
+	databaseRetry := retry.Backoff{First: r.intervals.FirstBackoff, Longest: r.intervals.LongestBackoff}
 	for {
-		err := r.session(ctx, conn, &retry)
+		err := r.session(ctx, conn, &databaseRetry)
 		closeConn(conn)
 		r.metrics.setLeading(false)
 		for err != nil && ctx.Err() == nil {
-			wait := retry.wait()
+			wait := databaseRetry.Next()
 			r.log.Warn("the database is unavailable", slog.String("db_error", postgres.Describe(err)),
 				slog.Int64("retry_in_ms", wait.Milliseconds()))
-			sleep(ctx, wait)
+			retry.Sleep(ctx, wait)
 			conn, err = connect(ctx, cfg.DatabaseURL, cfg.ProduceTimeout)
 			// A role changed while the relay runs is refused, as at startup.
 			var unsafe *postgres.UnsafeSessionError
@@ -122,7 +124,7 @@ func Run(ctx context.Context, opts Options) error {
 }
 
 // session waits for the leadership and then drains the queue, until ctx ends or the connection fails.
-func (r *relay) session(ctx context.Context, conn *pgx.Conn, databaseRetry *backoff) error {
+func (r *relay) session(ctx context.Context, conn *pgx.Conn, databaseRetry *retry.Backoff) error {
 	for standby := false; ; standby = true {
 		leading, err := lead(ctx, conn)
 		if err != nil {
@@ -134,14 +136,14 @@ func (r *relay) session(ctx context.Context, conn *pgx.Conn, databaseRetry *back
 		if !standby {
 			r.log.Info("standing by: another relay is active")
 		}
-		if sleep(ctx, r.intervals.Standby); ctx.Err() != nil {
+		if retry.Sleep(ctx, r.intervals.Standby); ctx.Err() != nil {
 			return nil
 		}
 	}
 	r.log.Info("leading")
 	r.metrics.setLeading(true)
 
-	brokerRetry := backoff{first: r.intervals.FirstBackoff, longest: r.intervals.LongestBackoff}
+	brokerRetry := retry.Backoff{First: r.intervals.FirstBackoff, Longest: r.intervals.LongestBackoff}
 	var unavailableSince, counted time.Time
 	for ctx.Err() == nil {
 		// A shutdown lets the claim finish: it is bounded, and stopping halfway would publish its rows twice.
@@ -149,7 +151,7 @@ func (r *relay) session(ctx context.Context, conn *pgx.Conn, databaseRetry *back
 		if err != nil {
 			return err
 		}
-		databaseRetry.reset()
+		databaseRetry.Reset()
 		// After a claim, so that however long the count takes, the queue keeps draining.
 		if time.Since(counted) >= r.intervals.Backlog {
 			b, ok, err := queryBacklog(ctx, conn, backlogTimeout)
@@ -171,9 +173,9 @@ func (r *relay) session(ctx context.Context, conn *pgx.Conn, databaseRetry *back
 			if unavailableSince.IsZero() {
 				unavailableSince = time.Now()
 			}
-			wait = brokerRetry.wait()
+			wait = brokerRetry.Next()
 			r.log.Warn("Kafka is unavailable; events stay queued",
-				slog.String("broker_error", describe(result.unavailable)),
+				slog.String("broker_error", broker.Describe(result.unavailable)),
 				slog.Int("published", result.published), slog.Int64("retry_in_ms", wait.Milliseconds()))
 		case result.published > 0:
 			if !unavailableSince.IsZero() {
@@ -181,14 +183,14 @@ func (r *relay) session(ctx context.Context, conn *pgx.Conn, databaseRetry *back
 					slog.Int64("unavailable_ms", time.Since(unavailableSince).Milliseconds()))
 				unavailableSince = time.Time{}
 			}
-			brokerRetry.reset()
+			brokerRetry.Reset()
 			r.log.Debug("published", slog.Int("published", result.published))
 		}
 		if result.unavailable == nil && result.claimed == r.cfg.BatchSize {
 			// More rows are waiting.
 			continue
 		}
-		sleep(ctx, wait)
+		retry.Sleep(ctx, wait)
 	}
 	return nil
 }
@@ -301,15 +303,5 @@ func (r *relay) report(ctx context.Context, failures []failure, reasons map[stri
 		r.log.LogAttrs(ctx, level, message, slog.String("record_id", f.RecordID), slog.String("tenant_id", f.TenantID),
 			slog.String("reason", reasons[f.RecordID]), slog.Int("attempts", f.Attempts))
 		r.metrics.failed(ctx, f.Parked)
-	}
-}
-
-// sleep waits, or returns early when ctx ends.
-func sleep(ctx context.Context, d time.Duration) {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-	case <-ctx.Done():
 	}
 }
