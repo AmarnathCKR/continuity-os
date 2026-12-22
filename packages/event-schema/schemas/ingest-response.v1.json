@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "continuityos://schemas/ingest-response.v1.json",
+  "title": "POST /ingest/v1/events response body (200)",
+  "type": "object",
+  "required": ["requestId", "accepted", "duplicates", "rejected", "items"],
+  "additionalProperties": false,
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "accepted": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "duplicates": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rejected": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["index", "eventId", "status", "recordId"],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "status": {
+                "enum": ["accepted", "duplicate"]
+              },
+              "recordId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["index", "status", "code", "path"],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "status": {
+                "const": "rejected"
+              },
+              "code": {
+                "enum": [
+                  "INVALID_EVENT",
+                  "MISSING_ATTRIBUTE",
+                  "INVALID_ATTRIBUTE",
+                  "UNSUPPORTED_SPECVERSION",
+                  "AMBIGUOUS_DATA",
+                  "UNSUPPORTED_DATA",
+                  "INVALID_EXTENSION",
+                  "INVALID_JSON",
+                  "EVENT_TOO_LARGE",
+                  "EVENT_TIME_IN_FUTURE",
+                  "SCOPE_MISMATCH",
+                  "UNKNOWN_SERVICE",
+                  "EVENT_ID_CONFLICT"
+                ]
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -250,6 +250,12 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/event-schema:
+    devDependencies:
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
   services/control-api:
     dependencies:
       '@fastify/swagger':

@@ -1,0 +1,48 @@
+{
+  "description": "Content-hash vectors for ADR-0006, section 5. Validate `raw` with the context in events.json (and `serviceId` as the credential's service, if given); the event's canonical serialization must equal `canonical`, and its hash `sha256`. `canonical` was written by hand, not produced by either validator.",
+  "cases": [
+    {
+      "name": "member names sort by UTF-16 code units, not UTF-8 bytes",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"\\uff61\":2,\"\\ud83d\\ude00\":1,\"a\":3}}",
+      "canonical": "{\"correlationid\":\"c1\",\"data\":{\"a\":3,\"😀\":1,\"｡\":2},\"id\":\"e1\",\"source\":\"/s\",\"specversion\":\"1.0\",\"time\":\"2026-12-21T11:59:30Z\",\"type\":\"t.created\"}",
+      "sha256": "ca30559d3bc4ec3086f77d2b3d3052dcc25d14e519047cb1d3eff51b8c384d9d"
+    },
+    {
+      "name": "strings use the shortest escapes",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"s\":\"line\\nbreak \\\"q\\\" \\\\ \\u0001\\u001f\\u0008\\u000c\\t\\r \\u007f \\u00e9 \\u2028 \\u2029 <>& \\/\",\"a\\\"b\":1}}",
+      "canonical": "{\"correlationid\":\"c1\",\"data\":{\"a\\\"b\":1,\"s\":\"line\\nbreak \\\"q\\\" \\\\ \\u0001\\u001f\\b\\f\\t\\r  é     <>& /\"},\"id\":\"e1\",\"source\":\"/s\",\"specversion\":\"1.0\",\"time\":\"2026-12-21T11:59:30Z\",\"type\":\"t.created\"}",
+      "sha256": "afcd19210021c6a014ddb356f09c9a881ecc9c2481bb91388c140477c5091629"
+    },
+    {
+      "name": "serviceid and a string sequence given by the event",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"serviceid\":\"0194f1a2-0000-7000-8000-0000000000b6\",\"sequence\":\"a-7\",\"data\":{}}",
+      "canonical": "{\"correlationid\":\"c1\",\"data\":{},\"id\":\"e1\",\"sequence\":\"a-7\",\"serviceid\":\"0194f1a2-0000-7000-8000-0000000000b6\",\"source\":\"/s\",\"specversion\":\"1.0\",\"time\":\"2026-12-21T11:59:30Z\",\"type\":\"t.created\"}",
+      "sha256": "bbd30653faa4d2910292c75a4f310c2c55b704f2654c4c0c350f2f7c9fcb31c3"
+    },
+    {
+      "name": "numbers keep their literal text",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1.0,\"b\":1E2,\"c\":-0,\"d\":0.10,\"e\":12345678901234567890}}",
+      "canonical": "{\"correlationid\":\"c1\",\"data\":{\"a\":1.0,\"b\":1E2,\"c\":-0,\"d\":0.10,\"e\":12345678901234567890},\"id\":\"e1\",\"source\":\"/s\",\"specversion\":\"1.0\",\"time\":\"2026-12-21T11:59:30Z\",\"type\":\"t.created\"}",
+      "sha256": "3ed32659603023f51f94f1bbb63a4641bd2726632e12e5b6d2546c9eaa1d2d2f"
+    },
+    {
+      "name": "normalization: payload, scope attributes, sequence and the credential's service",
+      "serviceId": "0194f1a2-0000-7000-8000-0000000000b5",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T17:29:30+05:30\",\"correlationid\":\"c1\",\"tenantid\":\"0194f1a2-0000-7000-8000-0000000000a1\",\"projectid\":\"0194f1a2-0000-7000-8000-0000000000a2\",\"systemid\":\"0194f1a2-0000-7000-8000-0000000000a3\",\"environmentid\":\"0194f1a2-0000-7000-8000-0000000000a4\",\"sequence\":7,\"payload\":{\"n\":1}}",
+      "canonical": "{\"correlationid\":\"c1\",\"data\":{\"n\":1},\"id\":\"e1\",\"sequence\":\"0000000007\",\"serviceid\":\"0194f1a2-0000-7000-8000-0000000000b5\",\"source\":\"/s\",\"specversion\":\"1.0\",\"time\":\"2026-12-21T17:29:30+05:30\",\"type\":\"t.created\"}",
+      "sha256": "8c18f3365fb24c0731a31e6049ebd91933b8d9182a646dff2ec48d2a02662257"
+    },
+    {
+      "name": "extensions, nested objects and arrays",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"region\":\"eu\",\"data\":{\"z\":[{\"b\":true,\"a\":null}],\"m\":[]},\"attempt\":2}",
+      "canonical": "{\"attempt\":2,\"correlationid\":\"c1\",\"data\":{\"m\":[],\"z\":[{\"a\":null,\"b\":true}]},\"id\":\"e1\",\"region\":\"eu\",\"source\":\"/s\",\"specversion\":\"1.0\",\"time\":\"2026-12-21T11:59:30Z\",\"type\":\"t.created\"}",
+      "sha256": "f36e2c541347b3446e7c3259306bb58a65b332fd7d8642909719d653de410e56"
+    },
+    {
+      "name": "prototype-related member names are ordinary keys",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"hasOwnProperty\":2,\"constructor\":1,\"__proto__\":{\"admin\":true}}}",
+      "canonical": "{\"correlationid\":\"c1\",\"data\":{\"__proto__\":{\"admin\":true},\"constructor\":1,\"hasOwnProperty\":2},\"id\":\"e1\",\"source\":\"/s\",\"specversion\":\"1.0\",\"time\":\"2026-12-21T11:59:30Z\",\"type\":\"t.created\"}",
+      "sha256": "a81b3e71969cfabd7821d1dc459536309f0468e6a384ab34c60845cea1fa615d"
+    }
+  ]
+}

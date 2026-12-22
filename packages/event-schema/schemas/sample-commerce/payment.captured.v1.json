@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "continuityos://schemas/payment-captured/v1",
+  "title": "com.continuityos.payment.captured data",
+  "description": "The data of a sample-commerce event. Published, not enforced by the gateway in Milestone 2. References are opaque; never personal data or card numbers.",
+  "type": "object",
+  "required": ["orderId", "paymentRef", "currency", "amountMinor"],
+  "additionalProperties": false,
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "paymentRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code."
+    },
+    "amountMinor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Amount in minor units of the currency."
+    }
+  }
+}
