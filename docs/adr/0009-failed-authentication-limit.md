@@ -1,6 +1,6 @@
 # ADR-0009: Failed-authentication limit without lockouts
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Decision owners: Repository owner
 - Related issue/PR: Milestone 2, [task 05a](../planning/milestone-2-event-ingestion.md)
