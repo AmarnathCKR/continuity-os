@@ -1,0 +1,16 @@
+{
+  "name": "@continuityos/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "../../node_modules/.bin/tsc --noEmit -p tsconfig.json",
+    "test": "node --test --test-timeout=30000 \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@continuityos/event-schema": "workspace:*"
+  }
+}
