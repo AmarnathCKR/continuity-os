@@ -23,6 +23,9 @@ type DB struct {
 	AdminURL  string
 	IngestURL string
 	WorkerURL string
+	// The control API's role, for running its own code through
+	// services/control-api/integration/revoke-agent-credential.ts.
+	AppURL string
 }
 
 // Get reads the URLs. Tests fail, rather than skip, without them.
@@ -32,8 +35,9 @@ func Get(t testing.TB) DB {
 		AdminURL:  os.Getenv("TEST_ADMIN_DATABASE_URL"),
 		IngestURL: os.Getenv("TEST_INGEST_DATABASE_URL"),
 		WorkerURL: os.Getenv("TEST_WORKER_DATABASE_URL"),
+		AppURL:    os.Getenv("TEST_APP_DATABASE_URL"),
 	}
-	if db.AdminURL == "" || db.IngestURL == "" || db.WorkerURL == "" {
+	if db.AdminURL == "" || db.IngestURL == "" || db.WorkerURL == "" || db.AppURL == "" {
 		t.Fatal("no test database: run `make test-integration`")
 	}
 	return db

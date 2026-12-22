@@ -97,6 +97,25 @@ func (l *Limiter) Give(key string, n float64) {
 	}
 }
 
+// Check reports whether key's bucket holds at least n units, and if not how long to wait, without
+// taking any. An unknown key has a full bucket.
+func (l *Limiter) Check(key string, n float64) (ok bool, retryAfter time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if n > l.capacity {
+		return false, time.Minute
+	}
+	b, found := l.buckets[key]
+	if !found {
+		return true, 0
+	}
+	l.refill(b, l.now())
+	if b.tokens < n {
+		return false, l.wait(n - b.tokens)
+	}
+	return true, 0
+}
+
 // Len returns the number of tracked keys.
 func (l *Limiter) Len() int {
 	l.mu.Lock()

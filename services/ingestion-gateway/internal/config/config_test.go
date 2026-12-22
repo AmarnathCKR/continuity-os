@@ -26,6 +26,14 @@ func validEnv() map[string]string {
 		"INGEST_REQUESTS_PER_ADDRESS_PER_MINUTE":    "600",
 		"INGEST_FAILED_AUTH_PER_ADDRESS_PER_MINUTE": "60",
 		"INGEST_MAX_CONCURRENT_REQUESTS":            "64",
+		"INGEST_MAX_EVENT_BYTES":                    "262144",
+		"INGEST_MAX_BATCH_EVENTS":                   "100",
+		"INGEST_ALLOWED_CLOCK_SKEW_SECONDS":         "300",
+		"INGEST_RATE_LIMIT_PER_MINUTE":              "600",
+		"INGEST_BYTES_PER_MINUTE":                   "16777216",
+		"TENANT_INGEST_RATE_PER_MINUTE":             "1800",
+		"TENANT_INGEST_BYTES_PER_MINUTE":            "33554432",
+		"INGEST_GLOBAL_BYTES_PER_MINUTE":            "67108864",
 	}
 }
 
@@ -46,6 +54,10 @@ func TestLoadReadsEverySetting(t *testing.T) {
 		Host: "127.0.0.1", Port: 8090, DatabaseURL: validEnv()["INGEST_DATABASE_URL"], DBPoolMax: 10,
 		RequestTimeout: 5 * time.Second, MaxBatchBytes: 1 << 20,
 		RequestsPerAddressPerMinute: 600, FailedAuthPerAddressPerMinute: 60, MaxConcurrentRequests: 64,
+		MaxEventBytes: 256 << 10, MaxBatchEvents: 100, AllowedClockSkewSeconds: 300,
+		CredentialEventsPerMinute: 600, CredentialBytesPerMinute: 16 << 20,
+		OrganizationEventsPerMinute: 1800, OrganizationBytesPerMinute: 32 << 20,
+		GatewayBytesPerMinute: 64 << 20,
 	}
 	if cfg != want {
 		t.Fatalf("got %#v\nwant %#v", cfg, want)
@@ -105,6 +117,16 @@ func TestLoadNamesInvalidSettingsWithoutTheirValues(t *testing.T) {
 		"INGEST_MAX_BATCH_BYTES":                 {"1023", "1048577"},
 		"INGEST_REQUESTS_PER_ADDRESS_PER_MINUTE": {"0", "-1"},
 		"INGEST_MAX_CONCURRENT_REQUESTS":         {"0", "10001"},
+		// At most 1 MiB, and never more than the batch.
+		"INGEST_MAX_EVENT_BYTES":            {"1023", "1048577", "1048576x"},
+		"INGEST_MAX_BATCH_EVENTS":           {"0", "1001"},
+		"INGEST_ALLOWED_CLOCK_SKEW_SECONDS": {"0", "86401"},
+		// Each per-minute limit must hold one full request: 100 events, or 1 MiB.
+		"INGEST_RATE_LIMIT_PER_MINUTE":   {"0", "99", "1000001"},
+		"TENANT_INGEST_RATE_PER_MINUTE":  {"0", "99", "1000001"},
+		"INGEST_BYTES_PER_MINUTE":        {"0", "1048575", "17179869185"},
+		"TENANT_INGEST_BYTES_PER_MINUTE": {"1048575"},
+		"INGEST_GLOBAL_BYTES_PER_MINUTE": {"1048575"},
 	}
 	for name, values := range cases {
 		for _, value := range values {
@@ -127,6 +149,32 @@ func TestLoadNamesInvalidSettingsWithoutTheirValues(t *testing.T) {
 		if _, err := Load(lookupIn(env)); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("missing %s: got %v", name, err)
 		}
+	}
+}
+
+func TestAnEventCannotBeLargerThanItsBatch(t *testing.T) {
+	env := validEnv()
+	env["INGEST_MAX_BATCH_BYTES"] = "200000"
+	env["INGEST_BYTES_PER_MINUTE"] = "200000"
+	_, err := Load(lookupIn(env))
+	var cfgErr *Error
+	if !errors.As(err, &cfgErr) || !slices.Equal(cfgErr.Invalid, []string{"INGEST_MAX_EVENT_BYTES"}) {
+		t.Fatalf("got %v", err)
+	}
+	env["INGEST_MAX_EVENT_BYTES"] = "200000"
+	if _, err := Load(lookupIn(env)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMemoryBudgetCoversEveryRequestInFlight(t *testing.T) {
+	cfg, err := Load(lookupIn(validEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 64 requests, each 4 MiB retained plus 20 times 256 KiB while validating.
+	if got, want := cfg.MemoryBudget(), int64(64*(4<<20+20*256<<10)); got != want {
+		t.Fatalf("budget %d, want %d", got, want)
 	}
 }
 

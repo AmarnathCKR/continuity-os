@@ -15,6 +15,8 @@ until the decision is approved. Accepted ADRs are not rewritten; a new one super
 | [0008](0008-agent-credentials-and-ingestion-security.md) | Agent credentials and ingestion security | Accepted |
 | [0009](0009-failed-authentication-limit.md) | Failed-authentication limit without lockouts (amends 0008) | Accepted |
 | [0010](0010-gateway-json-tokenizer.md) | The gateway's own JSON tokenizer (amends 0007) | Accepted |
+| [0011](0011-fair-share-newcomer.md) | Fair share leaves room for a newcomer (amends 0008) | Accepted |
+| [0012](0012-concurrent-requests-per-organization.md) | Cap concurrent requests per organization (amends 0008) | Accepted |
 
 ## Decisions still needed
 

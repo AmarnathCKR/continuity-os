@@ -33,6 +33,18 @@ type Config struct {
 	RequestsPerAddressPerMinute   int
 	FailedAuthPerAddressPerMinute int
 	MaxConcurrentRequests         int
+
+	// Envelope limits (ADR-0006).
+	MaxEventBytes           int
+	MaxBatchEvents          int
+	AllowedClockSkewSeconds int
+
+	// Credential, organization and gateway limits (ADR-0008, section 3). Events and bytes per minute.
+	CredentialEventsPerMinute   int
+	CredentialBytesPerMinute    int
+	OrganizationEventsPerMinute int
+	OrganizationBytesPerMinute  int
+	GatewayBytesPerMinute       int
 }
 
 // Settings lists, in order, the names the gateway reads. scripts/gateway.ts passes exactly these from
@@ -111,11 +123,69 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		RequestsPerAddressPerMinute:   r.integer("INGEST_REQUESTS_PER_ADDRESS_PER_MINUTE", 1, 1_000_000),
 		FailedAuthPerAddressPerMinute: r.integer("INGEST_FAILED_AUTH_PER_ADDRESS_PER_MINUTE", 1, 1_000_000),
 		MaxConcurrentRequests:         r.integer("INGEST_MAX_CONCURRENT_REQUESTS", 1, 10_000),
+
+		MaxEventBytes:  r.integer("INGEST_MAX_EVENT_BYTES", 1024, 1<<20),
+		MaxBatchEvents: r.integer("INGEST_MAX_BATCH_EVENTS", 1, 1000),
+		// The future limit is 24 hours, so a larger skew would flag nothing (ADR-0006, section 6).
+		AllowedClockSkewSeconds: r.integer("INGEST_ALLOWED_CLOCK_SKEW_SECONDS", 1, 86_400),
+
+		CredentialEventsPerMinute:   r.integer("INGEST_RATE_LIMIT_PER_MINUTE", 1, maxEventsPerMinute),
+		CredentialBytesPerMinute:    r.integer("INGEST_BYTES_PER_MINUTE", 1, maxBytesPerMinute),
+		OrganizationEventsPerMinute: r.integer("TENANT_INGEST_RATE_PER_MINUTE", 1, maxEventsPerMinute),
+		OrganizationBytesPerMinute:  r.integer("TENANT_INGEST_BYTES_PER_MINUTE", 1, maxBytesPerMinute),
+		GatewayBytesPerMinute:       r.integer("INGEST_GLOBAL_BYTES_PER_MINUTE", 1, maxBytesPerMinute),
 	}
+	r.checkRelations(cfg)
 	if len(cfgErr.Invalid) > 0 || len(cfgErr.Forbidden) > 0 {
 		return Config{}, cfgErr
 	}
 	return cfg, nil
+}
+
+// Upper bounds on the per-minute limits: a million events, and 16 GiB.
+const (
+	maxEventsPerMinute = 1_000_000
+	maxBytesPerMinute  = 16 << 30
+)
+
+// checkRelations refuses limits that contradict each other. An event cannot be larger than its batch,
+// and a limit smaller than one full request would refuse every full request for good, so each per-minute
+// limit must hold at least one. Values already found invalid are skipped.
+func (r reader) checkRelations(c Config) {
+	if c.MaxEventBytes > 0 && c.MaxBatchBytes > 0 && int64(c.MaxEventBytes) > c.MaxBatchBytes {
+		r.invalid("INGEST_MAX_EVENT_BYTES")
+	}
+	for _, limit := range []struct {
+		name  string
+		value int
+		least int64
+	}{
+		{"INGEST_RATE_LIMIT_PER_MINUTE", c.CredentialEventsPerMinute, int64(c.MaxBatchEvents)},
+		{"TENANT_INGEST_RATE_PER_MINUTE", c.OrganizationEventsPerMinute, int64(c.MaxBatchEvents)},
+		{"INGEST_BYTES_PER_MINUTE", c.CredentialBytesPerMinute, c.MaxBatchBytes},
+		{"TENANT_INGEST_BYTES_PER_MINUTE", c.OrganizationBytesPerMinute, c.MaxBatchBytes},
+		{"INGEST_GLOBAL_BYTES_PER_MINUTE", c.GatewayBytesPerMinute, c.MaxBatchBytes},
+	} {
+		if limit.value > 0 && limit.least > 0 && int64(limit.value) < limit.least {
+			r.invalid(limit.name)
+		}
+	}
+}
+
+// Validation allocates up to about 20 times an event's size while it checks the event (ADR-0010), and
+// a request keeps its body, the canonical form and the stored form of each valid event, about 4 times
+// the body. These bound what requests in flight can allocate.
+const (
+	validationFactor = 20
+	retainedFactor   = 4
+)
+
+// MemoryBudget is roughly the most that requests in flight can allocate at once: each holds about 4
+// times its body, plus 20 times the event being validated. Size the process for it, or lower
+// INGEST_MAX_CONCURRENT_REQUESTS.
+func (c Config) MemoryBudget() int64 {
+	perRequest := retainedFactor*c.MaxBatchBytes + validationFactor*int64(c.MaxEventBytes)
+	return int64(c.MaxConcurrentRequests) * perRequest
 }
 
 // Address is the host and port to listen on.

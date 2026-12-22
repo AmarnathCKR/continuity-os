@@ -22,6 +22,8 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ratelimit"
+	"go.opentelemetry.io/otel/metric"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // Tokens are built at run time, so secret scanners do not flag this file.
@@ -33,7 +35,9 @@ var (
 	revokedToken = token("r")
 	expiredToken = token("e")
 	readerToken  = token("s")
-	unknownToken = token("u")
+	// Of another organization than the others.
+	secondOrganizationToken = token("t")
+	unknownToken            = token("u")
 )
 
 type fakeStore struct {
@@ -55,11 +59,12 @@ func (f *fakeStore) set(token string, c credential.Credential) {
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{credentials: map[string]credential.Credential{
-		credential.Hash(validToken):   {ID: "cred-valid", TenantID: "tenant-1", EnvironmentID: "env-1", CanWrite: true},
-		credential.Hash(otherToken):   {ID: "cred-other", TenantID: "tenant-1", EnvironmentID: "env-1", CanWrite: true},
-		credential.Hash(revokedToken): {ID: "cred-revoked", TenantID: "tenant-1", CanWrite: true, Revoked: true},
-		credential.Hash(expiredToken): {ID: "cred-expired", TenantID: "tenant-1", CanWrite: true, Expired: true},
-		credential.Hash(readerToken):  {ID: "cred-scope", TenantID: "tenant-1"},
+		credential.Hash(validToken):              {ID: "cred-valid", TenantID: "tenant-1", EnvironmentID: "env-1", CanWrite: true},
+		credential.Hash(otherToken):              {ID: "cred-other", TenantID: "tenant-1", EnvironmentID: "env-1", CanWrite: true},
+		credential.Hash(revokedToken):            {ID: "cred-revoked", TenantID: "tenant-1", CanWrite: true, Revoked: true},
+		credential.Hash(expiredToken):            {ID: "cred-expired", TenantID: "tenant-1", CanWrite: true, Expired: true},
+		credential.Hash(readerToken):             {ID: "cred-scope", TenantID: "tenant-1"},
+		credential.Hash(secondOrganizationToken): {ID: "cred-second", TenantID: "tenant-2", EnvironmentID: "env-2", CanWrite: true},
 	}}
 }
 
@@ -158,6 +163,8 @@ func (c *clock) Advance(d time.Duration) {
 }
 
 type harness struct {
+	reader   *sdkmetric.ManualReader
+	meter    metric.Meter
 	gateway  *Server
 	server   *httptest.Server
 	store    *fakeStore
@@ -206,16 +213,23 @@ func newPreparedHarness(t *testing.T, change func(*config.Config, *stubIngester)
 		clock:    &clock{t: time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)},
 		logs:     &syncBuffer{},
 	}
+	h.reader = sdkmetric.NewManualReader()
+	h.meter = sdkmetric.NewMeterProvider(sdkmetric.WithReader(h.reader)).Meter("test")
 	if change != nil {
 		change(&cfg, h.ingester)
 	}
-	h.gateway = New(Options{
+	server, err := New(Options{
 		Config:   cfg,
 		Store:    h.store,
 		Ingester: h.ingester,
 		Logger:   slog.New(slog.NewJSONHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now:      h.clock.Now,
+		Meter:    h.meter,
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.gateway = server
 	if prepare != nil {
 		prepare(h.gateway)
 	}
@@ -660,9 +674,10 @@ func TestTheConcurrencyCapGives503(t *testing.T) {
 	defer release()
 	var wg sync.WaitGroup
 	var ok atomic.Int32
-	for range 2 {
+	// From two organizations, since one alone may not hold every slot.
+	for _, token := range []string{validToken, secondOrganizationToken} {
 		wg.Go(func() {
-			if status(h, bearer(validToken)) == 200 {
+			if status(h, bearer(token)) == 200 {
 				ok.Add(1)
 			}
 		})
@@ -751,12 +766,16 @@ func TestRoutes(t *testing.T) {
 	}
 }
 
-// Until task 05b provides an Ingester, the gateway serves no ingestion route.
+// Without an Ingester there is nothing to serve, so the route does not exist.
 func TestWithoutAnIngesterThereIsNoIngestionRoute(t *testing.T) {
 	store := newFakeStore()
-	server := httptest.NewServer(New(Options{
+	handler, err := New(Options{
 		Config: testConfig(), Store: store, Logger: slog.New(slog.DiscardHandler),
-	}))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
 	defer server.Close()
 	r, err := http.Post(server.URL+IngestPath, "application/json", strings.NewReader(body))
 	if err != nil {
@@ -981,5 +1000,60 @@ func TestAFullMemoryOfFailuresStillRemembersNewOnes(t *testing.T) {
 	send(fresh, "10.0.0.1:1")
 	if h.store.lookupCount() != lookups+1 {
 		t.Fatalf("%d lookups for one token failing twice, want 1", h.store.lookupCount()-lookups)
+	}
+}
+
+// A credential found revoked under its lock, after the first lookup accepted it, fails from then on like any
+// other refused token: from memory, without another lookup.
+func TestATokenRefusedDuringTheWriteIsRemembered(t *testing.T) {
+	h := newHarness(t, func(_ *config.Config, i *stubIngester) {
+		i.err = &Error{Code: CodeUnauthenticated, Cause: "credential_revoked"}
+	})
+	expectError(t, h.post(t, bearer(validToken), nil), http.StatusUnauthorized, CodeUnauthenticated)
+	expectError(t, h.post(t, bearer(validToken), nil), http.StatusUnauthorized, CodeUnauthenticated)
+	if got := h.store.lookupCount(); got != 1 {
+		t.Fatalf("%d lookups, want 1", got)
+	}
+	if len(h.ingester.requests) != 1 {
+		t.Fatalf("the ingester got %d requests, want 1", len(h.ingester.requests))
+	}
+}
+
+// One organization may hold a quarter of the slots, whichever of its credentials it uses. Its next request
+// is refused before the body is read, and another organization is served (ADR-0012).
+func TestOneOrganizationMayHoldAQuarterOfTheSlots(t *testing.T) {
+	block := make(chan struct{})
+	h := newHarness(t, func(c *config.Config, s *stubIngester) {
+		c.MaxConcurrentRequests = 8
+		s.block, s.entered = block, make(chan struct{}, 10)
+	})
+	var wg sync.WaitGroup
+	var release sync.Once
+	defer release.Do(func() { close(block) })
+	enter := func(token string) {
+		t.Helper()
+		wg.Go(func() {
+			if got := status(h, bearer(token)); got != 200 {
+				t.Errorf("a request holding a slot got %d", got)
+			}
+		})
+		select {
+		case <-h.ingester.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a request did not reach the ingester")
+		}
+	}
+	enter(validToken)
+	enter(otherToken)
+	r := h.post(t, bearer(validToken), nil)
+	expectError(t, r, 429, CodeRateLimited)
+	if r.Header.Get("Retry-After") != "1" || !r.Close {
+		t.Fatalf("Retry-After %q, close %v", r.Header.Get("Retry-After"), r.Close)
+	}
+	enter(secondOrganizationToken)
+	release.Do(func() { close(block) })
+	wg.Wait()
+	if h.post(t, bearer(validToken), nil).StatusCode != 200 {
+		t.Fatal("the organization's slots were not released")
 	}
 }

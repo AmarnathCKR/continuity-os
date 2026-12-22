@@ -175,17 +175,32 @@ func unavailable(action string, err error) error {
 	if errors.As(err, &unsafe) {
 		return fmt.Errorf("%s: %w: %w", action, unsafe, ErrUnavailable)
 	}
-	return fmt.Errorf("%s: %s: %w", action, Describe(err), ErrUnavailable)
+	return &unavailableError{action: action, description: Describe(err)}
 }
+
+// unavailableError wraps ErrUnavailable with the original error's safe description, which Describe returns.
+// The original error is not kept, because its message can quote values.
+type unavailableError struct {
+	action, description string
+}
+
+func (e *unavailableError) Error() string {
+	return e.action + ": " + e.description + ": " + ErrUnavailable.Error()
+}
+
+func (e *unavailableError) Unwrap() error { return ErrUnavailable }
 
 // Describe names a database error safely, for logs: "unsafe session", an SQLSTATE, or a kind.
 // Messages are never used, because they can quote values, and connection errors name the user and host.
 func Describe(err error) string {
 	var (
-		unsafe *UnsafeSessionError
-		pgErr  *pgconn.PgError
+		unsafe    *UnsafeSessionError
+		described *unavailableError
+		pgErr     *pgconn.PgError
 	)
 	switch {
+	case errors.As(err, &described):
+		return described.description
 	case errors.As(err, &unsafe):
 		return "unsafe session"
 	case errors.As(err, &pgErr):

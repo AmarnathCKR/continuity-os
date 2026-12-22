@@ -5,10 +5,8 @@ The Go service that accepts events from producers
 [ADR-0008](../../docs/adr/0008-agent-credentials-and-ingestion-security.md),
 [ADR-0009](../../docs/adr/0009-failed-authentication-limit.md)).
 
-_Status: Milestone 2, tasks 05a and 05b. The gateway starts, checks its database role, and authenticates
-agent tokens, and the envelope validator is ready. Task 05c adds the ingestion route,
-`POST /ingest/v1/events`, with the credential limits, the write transaction and OpenTelemetry metrics.
-Until then the route answers 404._
+_Status: Milestone 2, task 05. The gateway accepts, validates and stores events. The relay that publishes
+them to Kafka arrives in task 09._
 
 ## Running it
 
@@ -23,6 +21,7 @@ connection pool, sized by `INGEST_DB_POOL_MAX` (10).
 
 | Route | Answer |
 |---|---|
+| `POST /ingest/v1/events` | 200 with one status per event ([ADR-0006, section 8](../../docs/adr/0006-event-envelope.md#8-response)), or an error for the whole request |
 | `GET /health/live` | 200 while the process runs |
 | `GET /health/ready` | 200 when PostgreSQL answers, otherwise 503 `UNAVAILABLE`. One ping answers every check for a second |
 
@@ -41,6 +40,8 @@ The gateway refuses to start, and names the reason, when:
   The full list is `Forbidden` in [`internal/config/config.go`](internal/config/config.go);
 - a setting is missing or invalid. `INGEST_HOST` must be a loopback address: agent tokens are bearer
   tokens and the gateway serves plain HTTP;
+- two limits contradict each other: an event limit above the batch limit, or a per-minute limit smaller
+  than one full batch, which would refuse full batches for good;
 - `INGEST_DATABASE_URL` sets `default_query_exec_mode=simple_protocol`, which writes parameters, such as
   token hashes, into query text;
 - the session is not logged in as `continuityos_ingest` and using that role;
@@ -57,7 +58,6 @@ runs is refused when it reaches a new connection: requests get 503, and the log 
 ## Request handling
 
 Requests follow [ADR-0007, section 3](../../docs/adr/0007-ingestion-architecture-and-delivery.md#3-request-handling).
-Task 05a implements steps 1 to 4:
 
 1. **Per-address limit:** `INGEST_REQUESTS_PER_ADDRESS_PER_MINUTE` (600) on every route but the health
    checks, keyed by the socket address. `X-Forwarded-For` is ignored. An IPv6 /64 counts as one
@@ -82,12 +82,86 @@ Task 05a implements steps 1 to 4:
 4. **Credential lookup** by the token's SHA-256 hash, without a lock. Unknown, revoked and expired
    credentials, and those without `events:write`, get 401.
 
-A body is never read unless the request is authenticated and the next step reads it: a request refused
+5. **Credential, organization and gateway limits** ([below](#limits)), then the body, through a reader
+   capped at its declared length and bound to the request's timeout. A body shorter than declared gets
+   400, and one that stalls gets 503.
+6. **Validation** of every event ([below](#envelope-validator)), against the credential's scope. The scope
+   is read first, in a transaction of its own, so no transaction is open while validating.
+7. **Write transaction** ([below](#write-transaction)).
+8. **Response:** one item per event, in request order.
+
+A body is never read unless the request is authenticated and within its byte limits: a request refused
 earlier, or by the next step before it reads the body, is answered at once, gets no `100 Continue`, and
 has its connection closed instead of drained. Reading the body is bounded by the request's timeout.
 
 Limits and the memories of recent tokens are per gateway instance, and each tracks at most 10,000 keys.
 A full memory of failures evicts one at random; a full memory of matches grants no new exemption.
+
+## Limits
+
+[ADR-0008, section 3](../../docs/adr/0008-agent-credentials-and-ingestion-security.md#3-limits). A request
+over any of them is refused whole, with 429 and `Retry-After`.
+
+| Setting | Default | Counts, per minute |
+|---|---|---|
+| `INGEST_RATE_LIMIT_PER_MINUTE` | 600 | Events of one credential |
+| `INGEST_BYTES_PER_MINUTE` | 16 MiB | Body bytes of one credential |
+| `TENANT_INGEST_RATE_PER_MINUTE` | 1,800 | Events of one organization |
+| `TENANT_INGEST_BYTES_PER_MINUTE` | 32 MiB | Body bytes of one organization |
+| `INGEST_GLOBAL_BYTES_PER_MINUTE` | 64 MiB | Body bytes of the whole gateway |
+
+- **Concurrent requests:** one organization may have a quarter of `INGEST_MAX_CONCURRENT_REQUESTS` running
+  at once, 16 by default. More get 429 before their body is read
+  ([ADR-0012](../../docs/adr/0012-concurrent-requests-per-organization.md)).
+- **Keys:** only the IDs of a verified credential and its organization, so unknown tokens never touch
+  them.
+- **Bytes** are taken from `Content-Length` before the body is read. They stay counted once reading
+  starts, whatever happens next.
+- **Events** can only be counted once the body is parsed, so they are taken after validation and before
+  anything is written. A request is refused before its body is read if either event limit is already used
+  up. Accepted, duplicate and rejected events all count.
+- **Fair share:** once more than 75% of the gateway's bytes are used, an organization that already sent
+  more than its share in the last minute is refused. The share is the gateway's limit divided by one more
+  than the number of organizations active in the last minute, so there is room for a newcomer. An
+  organization that is alone is not held to a share
+  ([ADR-0011](../../docs/adr/0011-fair-share-newcomer.md)).
+
+`INGEST_MAX_EVENT_BYTES` (256 KiB), `INGEST_MAX_BATCH_EVENTS` (100), `INGEST_MAX_BATCH_BYTES` (1 MiB) and
+`INGEST_ALLOWED_CLOCK_SKEW_SECONDS` (300) bound each request
+([ADR-0006](../../docs/adr/0006-event-envelope.md)).
+
+### Memory budget
+
+Requests in flight are the gateway's largest use of memory. Each holds about 4 times its body, plus up to
+20 times the event it is validating:
+
+`INGEST_MAX_CONCURRENT_REQUESTS × (4 × INGEST_MAX_BATCH_BYTES + 20 × INGEST_MAX_EVENT_BYTES)`
+
+With the defaults that is 576 MiB, if 64 requests of the worst shape arrive at once. It counts what is
+allocated, so Go's garbage collector normally keeps less in use. The gateway logs the figure at startup as
+`memory_budget_mib`. To fit a smaller machine, lower the three settings.
+
+## Write transaction
+
+[ADR-0008, section 2](../../docs/adr/0008-agent-credentials-and-ingestion-security.md#2-authenticating-a-request),
+in [`internal/database/write.go`](internal/database/write.go). It is skipped when no event is valid.
+
+1. Take the credential's advisory lock, shared, then read the credential again. Revoked or expired since
+   the first lookup: 401.
+2. Set the organization from the credential. An inactive environment, system or project: 403
+   `SCOPE_INACTIVE`. An event whose service is no longer linked is rejected alone, with
+   `UNKNOWN_SERVICE`.
+3. Insert the events with `ON CONFLICT DO NOTHING`, always in the same order of identity, so batches that
+   share events wait for each other instead of deadlocking.
+4. For identities already stored, compare the content hash: `duplicate`, or `EVENT_ID_CONFLICT`.
+5. Queue the new events for the relay, and commit.
+
+The control API takes the same lock exclusively to revoke a credential. So a revocation waits for batches
+already writing, later batches wait for it and then get 401, and nothing is stored with the credential
+after the revocation commits.
+
+A failure or a timeout answers 503 and stores nothing. The one exception is a connection lost during the
+commit itself: the events may be stored, and a retry then reports them as `duplicate`.
 
 ## Envelope validator
 
@@ -98,7 +172,7 @@ no dependency: its JSON tokenizer is our own ([ADR-0010](../../docs/adr/0010-gat
 
 - **Bounded work:** each event's size is measured before anything is built for it, nothing deeper than
   the depth limit is kept, and a tree is allocated once. Validating an event near the size limit allocates
-  at most about 20 times its size, whatever its shape (16.7 measured, 18.4 under the race detector). An
+  at most about 20 times its size, whatever its shape (17.7 measured, 19.4 under the race detector). An
   event nested 100,000 deep is rejected alone.
 - **Fails closed:** `ValidateRequest` refuses to run with a scope that is not canonical UUIDs, limits
   that are zero or too large, or no receipt time.
@@ -128,6 +202,22 @@ only if it is a UUID.
 One JSON line per request with the request ID, route, status, duration, error and cause codes, a safe
 `db_error` (an SQLSTATE, a kind, or `unsafe session`) for database failures, and the credential and
 organization IDs once known. Headers, the path as sent, bodies, tokens and token hashes are never logged.
+
+## Metrics
+
+OpenTelemetry instruments, with the names of
+[the specification, section 17.1](../../PROJECT_SPEC.md#171-required-metrics). Nothing is exported yet;
+tests read them in memory.
+
+| Metric | Attributes |
+|---|---|
+| `continuity_ingest_requests_total` | `result`: `ok` or the error code. `cause`: the log's cause code, such as the limit that refused the request |
+| `continuity_ingest_request_duration_seconds` | `result` |
+| `continuity_ingest_events_total` | `status`: `accepted`, `duplicate` or `rejected`. `code`: the rejection code |
+| `continuity_ingest_event_bytes` | none |
+
+The specification also lists environment and service labels. They are left out: every organization creates
+its own, so their number has no bound. Attributes never hold an ID, a path or anything a producer sent.
 
 ## Shutting down
 
