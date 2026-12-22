@@ -50,6 +50,8 @@ type Error struct {
 	Command   string
 	Invalid   []string
 	Forbidden []string
+	// What is wrong with a setting, and what to change, where the name alone does not say it.
+	Explained []string
 }
 
 func (e *Error) Error() string {
@@ -61,7 +63,7 @@ func (e *Error) Error() string {
 	if len(e.Invalid) > 0 {
 		parts = append(parts, "missing or invalid settings: "+strings.Join(e.Invalid, ", "))
 	}
-	return strings.Join(parts, "; ")
+	return strings.Join(append(parts, e.Explained...), "; ")
 }
 
 // Reader reads settings and collects what is wrong with them, so that Err can name every problem at once. A method
@@ -85,7 +87,7 @@ func NewReader(lookup func(string) (string, bool), command string, forbidden []s
 
 // Err returns an *Error naming everything recorded so far, or nil.
 func (r Reader) Err() error {
-	if len(r.err.Invalid) == 0 && len(r.err.Forbidden) == 0 {
+	if len(r.err.Invalid) == 0 && len(r.err.Forbidden) == 0 && len(r.err.Explained) == 0 {
 		return nil
 	}
 	return r.err
@@ -103,6 +105,11 @@ func (r Reader) get(name string) (string, bool) {
 // Invalid records a setting as invalid, for rules that no other method covers.
 func (r Reader) Invalid(name string) {
 	r.err.Invalid = append(r.err.Invalid, name)
+}
+
+// Explain records a problem in words. They must not quote a secret.
+func (r Reader) Explain(problem string) {
+	r.err.Explained = append(r.err.Explained, problem)
 }
 
 // Text accepts any value of at most maxLength bytes.

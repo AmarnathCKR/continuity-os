@@ -1,0 +1,110 @@
+{
+  "description": "Messages on continuity.events.v1 (ADR-0007, section 5). The relay must write exactly `key` and `value` for the stored `record`, and the event worker must read `value` as that record. Each has its own definition of the format; this file is what they share.",
+  "cases": [
+    {
+      "name": "only the required attributes",
+      "record": {
+        "id": "0197f1a2-3b4c-7d5e-8f60-718293a4b5c6",
+        "tenantId": "0197f1a0-0000-7000-8000-000000000001",
+        "projectId": "0197f1a0-0000-7000-8000-000000000002",
+        "systemId": "0197f1a0-0000-7000-8000-000000000003",
+        "environmentId": "0197f1a0-0000-7000-8000-000000000004",
+        "serviceId": null,
+        "eventId": "checkout-42",
+        "source": "/checkout",
+        "type": "order.created",
+        "eventTime": "2026-12-22T15:30:00.000001+05:30",
+        "receivedAt": "2026-12-22T10:00:01.5Z",
+        "correlationId": "order-42",
+        "causationId": null,
+        "traceparent": null
+      },
+      "key": "0197f1a0-0000-7000-8000-000000000001:order-42",
+      "value": "{\"specversion\":\"1.0\",\"id\":\"checkout-42\",\"source\":\"/checkout\",\"type\":\"order.created\",\"time\":\"2026-12-22T10:00:00.000001Z\",\"correlationid\":\"order-42\",\"tenantid\":\"0197f1a0-0000-7000-8000-000000000001\",\"projectid\":\"0197f1a0-0000-7000-8000-000000000002\",\"systemid\":\"0197f1a0-0000-7000-8000-000000000003\",\"environmentid\":\"0197f1a0-0000-7000-8000-000000000004\",\"cosrecordid\":\"0197f1a2-3b4c-7d5e-8f60-718293a4b5c6\",\"cosreceivedtime\":\"2026-12-22T10:00:01.500000Z\"}"
+    },
+    {
+      "name": "every attribute",
+      "record": {
+        "id": "0197f1a2-3b4c-7d5e-8f60-718293a4b5c6",
+        "tenantId": "0197f1a0-0000-7000-8000-000000000001",
+        "projectId": "0197f1a0-0000-7000-8000-000000000002",
+        "systemId": "0197f1a0-0000-7000-8000-000000000003",
+        "environmentId": "0197f1a0-0000-7000-8000-000000000004",
+        "serviceId": "0197f1a0-0000-7000-8000-000000000005",
+        "eventId": "checkout-42",
+        "source": "/checkout",
+        "type": "order.created",
+        "eventTime": "2026-12-22T10:00:00Z",
+        "receivedAt": "2026-12-22T10:00:01.5Z",
+        "correlationId": "order-42",
+        "causationId": "checkout-41",
+        "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+      },
+      "key": "0197f1a0-0000-7000-8000-000000000001:order-42",
+      "value": "{\"specversion\":\"1.0\",\"id\":\"checkout-42\",\"source\":\"/checkout\",\"type\":\"order.created\",\"time\":\"2026-12-22T10:00:00.000000Z\",\"correlationid\":\"order-42\",\"causationid\":\"checkout-41\",\"traceparent\":\"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01\",\"tenantid\":\"0197f1a0-0000-7000-8000-000000000001\",\"projectid\":\"0197f1a0-0000-7000-8000-000000000002\",\"systemid\":\"0197f1a0-0000-7000-8000-000000000003\",\"environmentid\":\"0197f1a0-0000-7000-8000-000000000004\",\"serviceid\":\"0197f1a0-0000-7000-8000-000000000005\",\"cosrecordid\":\"0197f1a2-3b4c-7d5e-8f60-718293a4b5c6\",\"cosreceivedtime\":\"2026-12-22T10:00:01.500000Z\"}"
+    },
+    {
+      "name": "text that JSON writers escape differently",
+      "record": {
+        "id": "0197f1a2-3b4c-7d5e-8f60-718293a4b5c6",
+        "tenantId": "0197f1a0-0000-7000-8000-000000000001",
+        "projectId": "0197f1a0-0000-7000-8000-000000000002",
+        "systemId": "0197f1a0-0000-7000-8000-000000000003",
+        "environmentId": "0197f1a0-0000-7000-8000-000000000004",
+        "serviceId": null,
+        "eventId": "'<script>'",
+        "source": "/a?b=1&c=<2>",
+        "type": "order.created",
+        "eventTime": "2026-12-22T15:30:00.000001+05:30",
+        "receivedAt": "2026-12-22T10:00:01.5Z",
+        "correlationId": "c:<1>&\"\\\u2028é😀",
+        "causationId": null,
+        "traceparent": null
+      },
+      "key": "0197f1a0-0000-7000-8000-000000000001:c:<1>&\"\\\u2028é😀",
+      "value": "{\"specversion\":\"1.0\",\"id\":\"'<script>'\",\"source\":\"/a?b=1&c=<2>\",\"type\":\"order.created\",\"time\":\"2026-12-22T10:00:00.000001Z\",\"correlationid\":\"c:<1>&\\\"\\\\\\u2028é😀\",\"tenantid\":\"0197f1a0-0000-7000-8000-000000000001\",\"projectid\":\"0197f1a0-0000-7000-8000-000000000002\",\"systemid\":\"0197f1a0-0000-7000-8000-000000000003\",\"environmentid\":\"0197f1a0-0000-7000-8000-000000000004\",\"cosrecordid\":\"0197f1a2-3b4c-7d5e-8f60-718293a4b5c6\",\"cosreceivedtime\":\"2026-12-22T10:00:01.500000Z\"}"
+    },
+    {
+      "name": "the first year",
+      "record": {
+        "id": "0197f1a2-3b4c-7d5e-8f60-718293a4b5c6",
+        "tenantId": "0197f1a0-0000-7000-8000-000000000001",
+        "projectId": "0197f1a0-0000-7000-8000-000000000002",
+        "systemId": "0197f1a0-0000-7000-8000-000000000003",
+        "environmentId": "0197f1a0-0000-7000-8000-000000000004",
+        "serviceId": null,
+        "eventId": "checkout-42",
+        "source": "/checkout",
+        "type": "order.created",
+        "eventTime": "0001-01-01T00:00:00Z",
+        "receivedAt": "2026-12-22T10:00:01.5Z",
+        "correlationId": "order-42",
+        "causationId": null,
+        "traceparent": null
+      },
+      "key": "0197f1a0-0000-7000-8000-000000000001:order-42",
+      "value": "{\"specversion\":\"1.0\",\"id\":\"checkout-42\",\"source\":\"/checkout\",\"type\":\"order.created\",\"time\":\"0001-01-01T00:00:00.000000Z\",\"correlationid\":\"order-42\",\"tenantid\":\"0197f1a0-0000-7000-8000-000000000001\",\"projectid\":\"0197f1a0-0000-7000-8000-000000000002\",\"systemid\":\"0197f1a0-0000-7000-8000-000000000003\",\"environmentid\":\"0197f1a0-0000-7000-8000-000000000004\",\"cosrecordid\":\"0197f1a2-3b4c-7d5e-8f60-718293a4b5c6\",\"cosreceivedtime\":\"2026-12-22T10:00:01.500000Z\"}"
+    },
+    {
+      "name": "the last microsecond",
+      "record": {
+        "id": "0197f1a2-3b4c-7d5e-8f60-718293a4b5c6",
+        "tenantId": "0197f1a0-0000-7000-8000-000000000001",
+        "projectId": "0197f1a0-0000-7000-8000-000000000002",
+        "systemId": "0197f1a0-0000-7000-8000-000000000003",
+        "environmentId": "0197f1a0-0000-7000-8000-000000000004",
+        "serviceId": null,
+        "eventId": "checkout-42",
+        "source": "/checkout",
+        "type": "order.created",
+        "eventTime": "9999-12-31T23:59:59.999999Z",
+        "receivedAt": "2026-12-22T10:00:01.5Z",
+        "correlationId": "order-42",
+        "causationId": null,
+        "traceparent": null
+      },
+      "key": "0197f1a0-0000-7000-8000-000000000001:order-42",
+      "value": "{\"specversion\":\"1.0\",\"id\":\"checkout-42\",\"source\":\"/checkout\",\"type\":\"order.created\",\"time\":\"9999-12-31T23:59:59.999999Z\",\"correlationid\":\"order-42\",\"tenantid\":\"0197f1a0-0000-7000-8000-000000000001\",\"projectid\":\"0197f1a0-0000-7000-8000-000000000002\",\"systemid\":\"0197f1a0-0000-7000-8000-000000000003\",\"environmentid\":\"0197f1a0-0000-7000-8000-000000000004\",\"cosrecordid\":\"0197f1a2-3b4c-7d5e-8f60-718293a4b5c6\",\"cosreceivedtime\":\"2026-12-22T10:00:01.500000Z\"}"
+    }
+  ]
+}

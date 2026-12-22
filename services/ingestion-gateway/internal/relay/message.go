@@ -6,7 +6,6 @@ package relay
 import (
 	"bytes"
 	"encoding/json"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -96,14 +95,3 @@ func formatTime(t pgtype.Timestamptz) (string, bool) {
 	}
 	return utc.Format("2006-01-02T15:04:05.000000Z"), true
 }
-
-// backoff doubles from its first wait to its longest.
-type backoff struct{ first, longest, next time.Duration }
-
-func (b *backoff) wait() time.Duration {
-	wait := max(b.next, b.first)
-	b.next = min(2*wait, b.longest)
-	return wait
-}
-
-func (b *backoff) reset() { b.next = 0 }

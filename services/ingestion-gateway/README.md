@@ -5,8 +5,8 @@ Two Go programs: the gateway accepts events from producers, and the [relay](#rel
 [ADR-0008](../../docs/adr/0008-agent-credentials-and-ingestion-security.md),
 [ADR-0009](../../docs/adr/0009-failed-authentication-limit.md)).
 
-_Status: Milestone 2, tasks 05 and 09. Events are accepted, stored and published to Kafka. The worker that reads the
-stream arrives in task 10._
+_Status: Milestone 2, tasks 05 and 09. Events are accepted, stored and published to Kafka. The
+[event worker](../event-worker/README.md) reads the stream._
 
 ## Running it
 

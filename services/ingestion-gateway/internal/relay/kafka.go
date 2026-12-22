@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/internal/platform/broker"
-	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
@@ -75,9 +74,6 @@ func (p *kafkaPublisher) Publish(ctx context.Context, messages []Message) []erro
 	return results
 }
 
-// errUnconfirmed means the wait ended before the broker answered.
-var errUnconfirmed = errors.New("not confirmed in time")
-
 func (p *kafkaPublisher) send(ctx context.Context, messages []Message) []error {
 	type result struct {
 		index int
@@ -87,7 +83,7 @@ func (p *kafkaPublisher) send(ctx context.Context, messages []Message) []error {
 	done := make(chan result, len(messages))
 	results := make([]error, len(messages))
 	for i, m := range messages {
-		results[i] = errUnconfirmed
+		results[i] = broker.ErrUnconfirmed
 		record := &kgo.Record{Key: m.Key, Value: m.Value,
 			Headers: []kgo.RecordHeader{{Key: "content-type", Value: []byte(contentType)}}}
 		p.client.Produce(ctx, record, func(_ *kgo.Record, err error) { done <- result{i, err} })
@@ -111,33 +107,10 @@ func (p *kafkaPublisher) send(ctx context.Context, messages []Message) []error {
 	return results
 }
 
-// classify separates a message's own failure from everything that is wrong with the broker, the topic or the
-// network, which must never park a row. That includes INVALID_TIMESTAMP: a message carries the time it was sent, so
-// Kafka refuses it when this machine's clock and the broker's are far apart, whatever the row holds.
+// classify separates a message's own failure from everything else, which must never park a row.
 func classify(err error) error {
-	var code *kerr.Error
-	if !errors.As(err, &code) {
-		return err
+	if broker.IsRejected(err) {
+		return &RejectedError{Reason: broker.Describe(err)}
 	}
-	switch code.Code {
-	case kerr.MessageTooLarge.Code, kerr.RecordListTooLarge.Code, kerr.InvalidRecord.Code:
-		return &RejectedError{Reason: code.Message}
-	default:
-		return err
-	}
-}
-
-// describe names a broker failure safely for the log: Kafka's error code, or a kind. Other messages are not used.
-func describe(err error) string {
-	var code *kerr.Error
-	switch {
-	case errors.As(err, &code):
-		return code.Message
-	case errors.Is(err, broker.ErrRemote):
-		return broker.ErrRemote.Error()
-	case errors.Is(err, errUnconfirmed), errors.Is(err, context.DeadlineExceeded):
-		return "timed out"
-	default:
-		return "no connection"
-	}
+	return err
 }

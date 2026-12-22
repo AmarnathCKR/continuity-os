@@ -3,7 +3,6 @@
 package relay
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
 	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testkit"
 	"github.com/jackc/pgx/v5"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -24,37 +24,13 @@ import (
 // These tests drain the queue of the whole database, so they do not run in parallel, and `make test-integration`
 // gives this package a database of its own.
 
-const waitLimit = 20 * time.Second
+const waitLimit = testkit.WaitLimit
 
 var fast = Intervals{Standby: 20 * time.Millisecond, Backlog: 20 * time.Millisecond, FirstBackoff: 20 * time.Millisecond, LongestBackoff: 100 * time.Millisecond}
 
-func eventually(t *testing.T, what string, condition func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(waitLimit)
-	for !condition() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting: %s", what)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
+type buffer = testkit.Buffer
 
-type buffer struct {
-	mu  sync.Mutex
-	out bytes.Buffer
-}
-
-func (b *buffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.out.Write(p)
-}
-
-func (b *buffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.out.String()
-}
+var eventually = testkit.Eventually
 
 // stream is a broker in memory. judge decides each message's fate; nil confirms everything.
 type stream struct {

@@ -11,7 +11,7 @@ GO_PACKAGES = $(addsuffix /...,$(GO_MODULES))
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
 	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
-	console test-console test-browser test-e2e seed gateway simulate relay events-up events-down test-events \
+	console test-console test-browser test-e2e seed gateway simulate relay worker events-up events-down test-events \
 	openapi-check lint format typecheck test go-check policy hygiene security check
 
 help: ## List commands
@@ -72,10 +72,14 @@ test-integration: ## Run database tests; needs PostgreSQL running
 	@# A database of its own: the relay drains the queue of every organization, also of the tests above.
 	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../ingestion-gateway && \
 		go test -race -count=1 -timeout 2m -tags integration ./internal/relay/'
+	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../event-worker && \
+		go test -race -count=1 -timeout 2m -tags integration ./internal/worker/'
 
-test-events: ## Check the relay against the real Kafka (needs make infra-up and make events-up)
+test-events: ## Check the relay and the worker against the real Kafka (needs make infra-up and make events-up)
 	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../ingestion-gateway && \
 		go test -race -count=1 -timeout 3m -tags "integration events" -run TestKafka ./internal/relay/'
+	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../event-worker && \
+		go test -race -count=1 -timeout 3m -tags "integration events" -run TestKafka ./internal/worker/'
 
 test-keycloak: ## Check sign-in and tokens against the local Keycloak
 	$(PNPM) --filter @continuityos/control-api test:keycloak
@@ -94,6 +98,9 @@ gateway: ## Run the ingestion gateway on 127.0.0.1:8090 (needs make migrate)
 
 relay: ## Publish stored events to Kafka (needs make events-up)
 	@node scripts/go-service.ts relay
+
+worker: ## Build correlation summaries from the stream (needs make events-up)
+	@node scripts/go-service.ts worker
 
 seed: ## Create demo data through the API (needs make api): Acme Retail with alice, bob and sample-commerce
 	$(PNPM) --filter @continuityos/control-api seed
@@ -134,11 +141,12 @@ go-check: ## Check formatting, vet and run unit tests with the race detector in 
 		{ [ -z "$$unformatted" ] || { echo "Not gofmt-formatted: $$unformatted"; exit 1; }; }
 	@# With every tag, vet checks every file, tagged or not, in one pass.
 	go vet -tags "integration events" $(GO_PACKAGES)
-	@# Two packages read files outside their Go module: settings reads .env.example, and envelope reads the
-	@# shared fixtures and runs the TypeScript validator. Go cannot tell when their cached results are
+	@# These packages read files outside their Go module: settings reads .env.example, the others read the
+	@# shared fixtures, and envelope runs the TypeScript validator. Go cannot tell when their cached results are
 	@# stale, so they always run.
-	go test -race -timeout 2m $$(go list $(GO_PACKAGES) | grep -vE '/(platform/settings|internal/envelope)$$')
-	go test -race -count=1 -timeout 2m ./services/internal/platform/settings/ ./services/ingestion-gateway/internal/envelope/
+	go test -race -timeout 2m $$(go list $(GO_PACKAGES) | grep -vE '/(platform/settings|internal/(envelope|relay|worker))$$')
+	go test -race -count=1 -timeout 2m ./services/internal/platform/settings/ ./services/event-worker/internal/worker/ \
+		$(addprefix ./services/ingestion-gateway/internal/,envelope/ relay/)
 
 policy: ## Check the zero-cost and safety guardrails
 	@node scripts/check-policy.ts

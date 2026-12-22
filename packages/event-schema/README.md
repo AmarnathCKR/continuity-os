@@ -18,6 +18,7 @@ The contract for events sent to `POST /ingest/v1/events`, as decided in
 | `fixtures/events.json` | One event per case, with the expected status, code and path |
 | `fixtures/requests.json` | Whole request bodies |
 | `fixtures/content-hash.json` | Hand-written canonical forms and their SHA-256 |
+| `fixtures/stream-messages.json` | Stored events and the Kafka message for each. The Go relay must write it and the event worker must read it |
 | `src/` | Parser, grammars, validator and canonical serialization |
 | `scripts/validate-corpus.ts` | Validates a file of request bodies and prints each result, for the Go differential test |
 
