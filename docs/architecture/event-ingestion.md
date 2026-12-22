@@ -1,8 +1,8 @@
 # Event ingestion architecture
 
-**Partly built.** The ingestion gateway, its tables, agent credentials and the read API exist. The relay,
-Kafka, the event worker, the SDK and the console's event explorer do not yet, so the list of correlations
-stays empty. This page describes the Milestone 2 design in
+**Partly built.** The ingestion gateway, its tables, agent credentials, the read API and the TypeScript
+SDK exist. The relay, Kafka, the event worker and the console's event explorer do not yet, so the list of
+correlations stays empty. This page describes the Milestone 2 design in
 [ADR-0006](../adr/0006-event-envelope.md),
 [ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md) and
 [ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md). The
