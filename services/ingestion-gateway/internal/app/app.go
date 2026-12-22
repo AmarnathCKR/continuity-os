@@ -15,6 +15,7 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/gateway"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ingest"
+	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/logging"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
@@ -57,7 +58,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
-	logger := NewLogger(cfg, opts.Output)
+	logger := logging.New("ingestion-gateway", cfg.AppVersion, cfg.AppEnv, cfg.LogLevel, opts.Output)
 
 	store, err := database.Open(cfg.DatabaseURL, cfg.DBPoolMax)
 	if err != nil {
@@ -150,35 +151,6 @@ func newHTTPServer(cfg config.Config, handler http.Handler, logger *slog.Logger,
 		WriteTimeout:      readHeaderTimeout + cfg.RequestTimeout,
 		IdleTimeout:       idleTimeout,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
-	}
-}
-
-// NewLogger writes JSON lines with the service's name, version and environment.
-func NewLogger(cfg config.Config, output io.Writer) *slog.Logger {
-	var handler slog.Handler
-	if cfg.LogLevel == "silent" {
-		handler = slog.DiscardHandler
-	} else {
-		handler = slog.NewJSONHandler(output, &slog.HandlerOptions{Level: level(cfg.LogLevel)})
-	}
-	return slog.New(handler).With(
-		slog.String("service", "ingestion-gateway"),
-		slog.String("version", cfg.AppVersion),
-		slog.String("environment", cfg.AppEnv),
-	)
-}
-
-// level maps the control API's level names onto slog's.
-func level(name string) slog.Level {
-	switch name {
-	case "fatal", "error":
-		return slog.LevelError
-	case "warn":
-		return slog.LevelWarn
-	case "debug", "trace":
-		return slog.LevelDebug
-	default:
-		return slog.LevelInfo
 	}
 }
 

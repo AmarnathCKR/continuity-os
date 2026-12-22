@@ -101,5 +101,67 @@ services:
     mem_limit: 1g
     restart: unless-stopped
 
+  # The event stream (ADR-0007, section 9), started by `make events-up`. One node is broker and controller. The
+  # image uses none of its defaults once a KAFKA_ variable is set, so every setting is given here.
+  kafka:
+    profiles: [events]
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx256m"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Clients on this machine use CLIENT. Containers, such as the step that creates topics, use INTERNAL. The
+      # controller listens inside its own container only.
+      KAFKA_LISTENERS: CLIENT://:9092,INTERNAL://:19092,CONTROLLER://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: CLIENT://127.0.0.1:${KAFKA_PORT:-9092},INTERNAL://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CLIENT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # One node, so nothing can be replicated.
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      # The defaults of 50 partitions each cost files and memory that one local consumer group does not need.
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 4
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    ports:
+      - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      # Kafka's own tools start a JVM, which is too heavy to repeat.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/19092"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 60s
+      start_interval: 1s
+    mem_limit: 768m
+    restart: unless-stopped
+
+  # Runs once and exits. `make events-up` runs it every time.
+  kafka-topics:
+    profiles: [events]
+    image: apache/kafka:4.4.0
+    entrypoint: ["sh", "/create-topics.sh"]
+    environment:
+      KAFKA_HEAP_OPTS: "-Xmx128m"
+      KAFKA_TOPIC_EVENTS: ${KAFKA_TOPIC_EVENTS:?run make setup}
+      KAFKA_TOPIC_DEAD_LETTER: ${KAFKA_TOPIC_DEAD_LETTER:?run make setup}
+    volumes:
+      - ./kafka/create-topics.sh:/create-topics.sh:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+    mem_limit: 256m
+    restart: "no"
+
 volumes:
   postgres-data:
+  kafka-data:

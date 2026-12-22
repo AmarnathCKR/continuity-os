@@ -59,6 +59,51 @@ through `/organizations/{org}/agent-credentials`; the console page arrives in Mi
 - **Finding a leak:** `make security` and the pre-commit hook flag `cos_agent_` tokens in the repository
   (`.gitleaks.toml`), and so does CI's hygiene check.
 
+## Event stream
+
+`make events-up` starts Kafka and creates its topics; it is safe to repeat. `make relay` then publishes stored events.
+`make events-down` stops Kafka and keeps its data. Kafka uses about 330 MB of memory. It has no authentication, so it
+listens on this machine only.
+
+| Symptom | Cause and fix |
+|---|---|
+| The relay says Kafka is unavailable, with `UNKNOWN_TOPIC_OR_PARTITION` | The topics are missing. Run `make events-up`. |
+| The relay says Kafka is unavailable, with `no connection` or `timed out` | Kafka is not running or not answering. Run `make events-up`. Events stay queued and nothing is lost. |
+| The relay says Kafka is unavailable, with `the broker is not on this machine` | The broker advertises another address than 127.0.0.1. Use the broker of `make events-up`. |
+| The relay says it is standing by | Another relay is active. That is normal, and only one is needed. |
+| The relay says its session must not run it, and names `transaction_timeout` | Run `make db-bootstrap`. |
+
+These commands need a PostgreSQL prompt as the relay's role, which sees every organization's queue but no event data:
+
+```sh
+docker exec -it continuityos-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d continuityos'
+```
+
+```sql
+SET ROLE continuityos_relay;
+
+-- The backlog, and how old it is.
+SELECT count(*) AS waiting, min(created_at) AS oldest FROM continuityos.event_outbox WHERE parked_at IS NULL;
+
+-- Parked events. The relay's log has the reason, by record ID.
+SELECT record_id, tenant_id, publish_attempts, parked_at FROM continuityos.event_outbox WHERE parked_at IS NOT NULL;
+
+-- Once the cause is fixed, let the relay try one again.
+UPDATE continuityos.event_outbox SET publish_attempts = 0, parked_at = NULL WHERE record_id = '…';
+```
+
+**Kafka's data is lost** (`make infra-reset`, or a deleted volume): events that were already published are no longer on
+the stream, but PostgreSQL still has them. Queue them again as the migration role, for one organization at a time:
+
+```sql
+SET ROLE continuityos_migrator;
+SET app.tenant_id = '…';
+INSERT INTO continuityos.event_outbox (record_id, tenant_id)
+SELECT id, tenant_id FROM continuityos.event_inbox ON CONFLICT (record_id) DO NOTHING;
+```
+
+Consumers ignore events they have already handled, so queueing too many is safe.
+
 ## Database roles
 
 | Role | Used by | Credentials |

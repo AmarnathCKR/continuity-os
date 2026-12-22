@@ -22,6 +22,7 @@ type DB struct {
 	// The superuser, for fixtures and test roles only.
 	AdminURL  string
 	IngestURL string
+	RelayURL  string
 	WorkerURL string
 	// The control API's role, for running its own code through
 	// services/control-api/integration/revoke-agent-credential.ts.
@@ -34,10 +35,11 @@ func Get(t testing.TB) DB {
 	db := DB{
 		AdminURL:  os.Getenv("TEST_ADMIN_DATABASE_URL"),
 		IngestURL: os.Getenv("TEST_INGEST_DATABASE_URL"),
+		RelayURL:  os.Getenv("TEST_RELAY_DATABASE_URL"),
 		WorkerURL: os.Getenv("TEST_WORKER_DATABASE_URL"),
 		AppURL:    os.Getenv("TEST_APP_DATABASE_URL"),
 	}
-	if db.AdminURL == "" || db.IngestURL == "" || db.WorkerURL == "" || db.AppURL == "" {
+	if db.AdminURL == "" || db.IngestURL == "" || db.RelayURL == "" || db.WorkerURL == "" || db.AppURL == "" {
 		t.Fatal("no test database: run `make test-integration`")
 	}
 	return db

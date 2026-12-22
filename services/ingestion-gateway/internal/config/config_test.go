@@ -67,7 +67,7 @@ func TestLoadReadsEverySetting(t *testing.T) {
 	}
 }
 
-// scripts/gateway.ts passes the names in settings.json and nothing else, so they must be exactly the
+// scripts/go-service.ts passes the names in settings.json and nothing else, so they must be exactly the
 // names Load reads.
 func TestSettingsFileListsExactlyTheNamesRead(t *testing.T) {
 	var read []string

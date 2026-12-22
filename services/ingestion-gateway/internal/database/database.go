@@ -85,27 +85,49 @@ type UnsafeSessionError struct {
 }
 
 func (e *UnsafeSessionError) Error() string {
-	return "the database session must not run the gateway: " + strings.Join(e.Problems, "; ")
+	return "the database session must not run this program: " + strings.Join(e.Problems, "; ")
 }
 
-// sessionQuery reads who the session is, what continuityos.role_problems() finds, and the effective
-// values of the two settings that keep bound parameters, such as token hashes, out of statement logs
-// (ADR-0008, section 2). pg_settings gives the value without a unit. The gateway never sets either.
+// CheckSession refuses a session that is not continuityos_ingest, that could bypass tenant isolation, or
+// that would write bound parameters, such as token hashes, to the statement log (ADR-0008, section 2).
+func CheckSession(ctx context.Context, conn *pgx.Conn) error {
+	zero := func(value string) bool { return value == "0" }
+	return CheckRole(ctx, conn, Role,
+		Setting{Name: "log_parameter_max_length", Valid: zero, Want: "0"},
+		Setting{Name: "log_parameter_max_length_on_error", Valid: zero, Want: "0"})
+}
+
+// Setting is a server setting whose effective value a program depends on. `make db-bootstrap` sets it for
+// the program's role; the program only reads it.
+type Setting struct {
+	Name string
+	// Judges the value as pg_settings gives it: without a unit.
+	Valid func(value string) bool
+	// What Valid accepts, for the error.
+	Want string
+}
+
+// sessionQuery reads who the session is, what continuityos.role_problems() finds, and the effective values
+// of some settings, in the order asked.
 const sessionQuery = `
 SELECT current_user::text, session_user::text, continuityos.role_problems(),
-  (SELECT setting FROM pg_catalog.pg_settings WHERE name = 'log_parameter_max_length'),
-  (SELECT setting FROM pg_catalog.pg_settings WHERE name = 'log_parameter_max_length_on_error')`
+  (SELECT coalesce(array_agg(coalesce(s.setting, 'not set') ORDER BY n.position), '{}')
+   FROM unnest($1::text[]) WITH ORDINALITY AS n (name, position)
+   LEFT JOIN pg_catalog.pg_settings AS s ON s.name = n.name)`
 
-// CheckSession refuses a session that is not continuityos_ingest, that could bypass tenant isolation,
-// or that would write bound parameters to the statement log.
-func CheckSession(ctx context.Context, conn *pgx.Conn) error {
+// CheckRole refuses a session that is not logged in as role and using it, that has a property no runtime role
+// may have, or that has a setting the program cannot run with.
+func CheckRole(ctx context.Context, conn *pgx.Conn, role string, settings ...Setting) error {
 	var (
 		currentUser, sessionUser string
-		problems                 []string
-		maxLength, onError       string
+		problems, values         []string
 	)
-	err := conn.QueryRow(ctx, sessionQuery).
-		Scan(&currentUser, &sessionUser, &problems, &maxLength, &onError)
+	names := make([]string, len(settings))
+	for i, setting := range settings {
+		names[i] = setting.Name
+	}
+	err := conn.QueryRow(ctx, sessionQuery, names).
+		Scan(&currentUser, &sessionUser, &problems, &values)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && (pgErr.Code == "42883" || pgErr.Code == "3F000") {
@@ -116,18 +138,15 @@ func CheckSession(ctx context.Context, conn *pgx.Conn) error {
 		return fmt.Errorf("checking the session: %s: %w", Describe(err), ErrUnavailable)
 	}
 	var found []string
-	if currentUser != Role || sessionUser != Role {
+	if currentUser != role || sessionUser != role {
 		found = append(found, fmt.Sprintf("logged in as %s, using %s; both must be %s",
-			sessionUser, currentUser, Role))
+			sessionUser, currentUser, role))
 	}
 	found = append(found, problems...)
-	for _, setting := range []struct{ name, value string }{
-		{"log_parameter_max_length", maxLength},
-		{"log_parameter_max_length_on_error", onError},
-	} {
-		if setting.value != "0" {
-			found = append(found, fmt.Sprintf("%s is %s, not 0; run `make db-bootstrap`",
-				setting.name, setting.value))
+	for i, setting := range settings {
+		if !setting.Valid(values[i]) {
+			found = append(found, fmt.Sprintf("%s is %s, not %s; run `make db-bootstrap`",
+				setting.Name, values[i], setting.Want))
 		}
 	}
 	if len(found) > 0 {
