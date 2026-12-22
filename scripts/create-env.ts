@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { createEnv, upgradeEnv } from "./env-file.ts";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createEnv, replaceEnvFile, upgradeEnv } from "./env-file.ts";
 
 process.chdir(new URL("..", import.meta.url).pathname);
 
@@ -20,9 +20,7 @@ if (!existsSync(".env")) {
     generate,
   );
   if (added.length > 0) {
-    // Replace in one step, so an interruption cannot leave a partial file.
-    writeFileSync(".env.tmp", content, { mode: 0o600 });
-    renameSync(".env.tmp", ".env");
+    replaceEnvFile(".env", content);
     console.log(`Added to .env: ${added.join(", ")}.`);
   } else {
     console.log(".env already has every setting; left unchanged.");

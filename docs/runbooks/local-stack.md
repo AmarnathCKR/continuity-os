@@ -13,6 +13,7 @@
 | The ingestion gateway names a missing or invalid limit, such as `INGEST_BYTES_PER_MINUTE` | `.env` predates it: run `make setup`. Each per-minute limit must hold at least one full batch (`INGEST_MAX_BATCH_EVENTS` or `INGEST_MAX_BATCH_BYTES`), and an event may not be larger than a batch. |
 | An organization is limited to 600 events a minute, not 1,800 | `.env` predates the new default, and `make setup` keeps current values. Set `TENANT_INGEST_RATE_PER_MINUTE=1800`. |
 | The gateway answers 429 | `cause_code` in its log names the limit, such as `credential_events` or `gateway_bytes`. `Retry-After` says when to retry. |
+| `make simulate` says the gateway refused the token | The credential was revoked, has expired, or was deleted with the data. Empty `SAMPLE_COMMERCE_AGENT_TOKEN` in `.env`, then run `make seed` with `make api` running. |
 | Port already in use | Change `POSTGRES_PORT`, `REDIS_PORT` or `KEYCLOAK_PORT` in `.env`, and the matching URLs. |
 | Realm file changes have no effect, or the client secret is rejected | Keycloak imports the realm only if it does not exist. Run `make keycloak-bootstrap`, which applies the file to the existing realm. It does not change existing protocol mappers; for those, use `make infra-reset`. |
 | A test user cannot sign in | Run `make keycloak-bootstrap`. It resets the password of `alice`, `bob` and `carol` to `DEV_USER_PASSWORD`. |
@@ -33,6 +34,10 @@ and the `sample-commerce` system with `sandbox` and `development` environments a
 `carol` is not a member. It uses the public API, so it follows the same rules as real use, and running
 it again only completes what is missing. To remove the data, run `make infra-reset`, which deletes all
 local data.
+
+It also creates an agent credential for `sandbox` and saves its token in `.env` as `SAMPLE_COMMERCE_AGENT_TOKEN`,
+unless that already has one. `make simulate` then sends sample checkouts to a running `make gateway`; see
+[sample-commerce](../../apps/sample-commerce/README.md).
 
 ## Agent credentials
 

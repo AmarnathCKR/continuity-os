@@ -247,6 +247,19 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
 
+  apps/sample-commerce:
+    dependencies:
+      '@continuityos/sdk':
+        specifier: workspace:*
+        version: link:../../agents/typescript-sdk
+    devDependencies:
+      '@continuityos/event-schema':
+        specifier: workspace:*
+        version: link:../../packages/event-schema
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
   packages/api-client:
     devDependencies:
       openapi-typescript:

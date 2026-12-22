@@ -4,7 +4,7 @@ COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
 	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
-	console test-console test-browser test-e2e seed gateway \
+	console test-console test-browser test-e2e seed gateway simulate \
 	openapi-check lint format typecheck test go-check policy hygiene security check
 
 help: ## List commands
@@ -73,6 +73,9 @@ gateway: ## Run the ingestion gateway on 127.0.0.1:8090 (needs make migrate)
 
 seed: ## Create demo data through the API (needs make api): Acme Retail with alice, bob and sample-commerce
 	$(PNPM) --filter @continuityos/control-api seed
+
+simulate: ## Send sample checkouts through a proxy that loses answers (needs make gateway and make seed). CHECKOUTS=20
+	@node apps/sample-commerce/src/main.ts $(CHECKOUTS)
 
 test-e2e: ## Build the console and run the Milestone 1 journey across the whole local stack
 	$(PNPM) --filter @continuityos/console build

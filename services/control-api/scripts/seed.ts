@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
+import { replaceEnvFile, setEnvValue } from "../../../scripts/env-file.ts";
 import { readRootEnv } from "../../../scripts/root-env.ts";
 import { signIn } from "../integration-keycloak/sign-in.ts";
 
@@ -9,8 +13,13 @@ import { signIn } from "../integration-keycloak/sign-in.ts";
  *
  *   alice: owner of Acme Retail      bob: engineer, joined by invitation      carol: not a member
  *
+ * It also creates the agent credential that `make simulate` sends events with, and saves its token in .env,
+ * unless .env has one already: the API shows a token only once.
+ *
  * Needs `make api` running and `make keycloak-bootstrap` done.
  */
+const AGENT_TOKEN = "SAMPLE_COMMERCE_AGENT_TOKEN";
+const ENV_FILE = fileURLToPath(new URL("../../../.env", import.meta.url));
 const { CONTROL_API_BASE_URL = "", CONSOLE_URL = "" } = readRootEnv([
   "CONTROL_API_BASE_URL",
   "CONSOLE_URL",
@@ -205,6 +214,39 @@ for (const [name, owner] of [
         tags: ["demo"],
         environmentIds,
       }),
+  );
+
+// Decided by the file alone, because that is where the token goes: a variable that the shell exports could be
+// empty or old, and a token that is replaced is lost while its credential stays active.
+try {
+  const current = readFileSync(ENV_FILE, "utf8");
+  // Checked before creating it, so that a token that cannot be saved is never made.
+  setEnvValue(current, AGENT_TOKEN, "");
+  if (parseEnv(current)[AGENT_TOKEN])
+    console.log("  kept     agent credential in .env");
+  else {
+    const { token } = await alice<{ token: string }>(
+      "POST",
+      `${org}/agent-credentials`,
+      { name: "Sample commerce simulator", environmentId: environmentIds[0] },
+    );
+    replaceEnvFile(
+      ENV_FILE,
+      setEnvValue(readFileSync(ENV_FILE, "utf8"), AGENT_TOKEN, token),
+    );
+    console.log(
+      `  created  agent credential for sandbox, saved in .env as ${AGENT_TOKEN}`,
+    );
+  }
+} catch (error) {
+  console.error(
+    `  failed   agent credential: ${error instanceof Error ? error.message : "unknown error"}`,
+  );
+  process.exit(1);
+}
+if (process.env[AGENT_TOKEN] !== undefined)
+  console.log(
+    `  note     ${AGENT_TOKEN} is also set in this shell, and make simulate uses that value instead of .env's`,
   );
 
 console.log(
