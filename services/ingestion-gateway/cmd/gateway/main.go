@@ -14,7 +14,6 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	// The ingestion route arrives in task 05b, with validation and the write transaction.
 	err := app.Run(ctx, app.Options{Lookup: os.LookupEnv, Output: os.Stdout})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ingestion gateway:", err)

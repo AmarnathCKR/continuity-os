@@ -47,32 +47,34 @@ type Config struct {
 	GatewayBytesPerMinute       int
 }
 
-// Settings lists, in order, the names the gateway reads. scripts/gateway.ts passes exactly these from
+// Settings lists, in order, the names the gateway reads. scripts/go-service.ts passes exactly these from
 // .env, so the file and this list must agree; a test checks it.
 //
 //go:embed settings.json
 var settingsJSON []byte
 
 // Keys returns the setting names in settings.json.
-func Keys() []string {
+func Keys() []string { return names(settingsJSON) }
+
+func names(file []byte) []string {
 	var keys []string
-	if err := json.Unmarshal(settingsJSON, &keys); err != nil {
-		panic("config: settings.json is not a JSON array of strings: " + err.Error())
+	if err := json.Unmarshal(file, &keys); err != nil {
+		panic("config: a settings file is not a JSON array of strings: " + err.Error())
 	}
 	return keys
 }
 
-// Forbidden lists settings that must not reach the gateway: other processes' database URLs and
-// passwords, the other secrets in .env, and the PG* variables pgx would read in place of anything the
-// URL leaves out. Any of them means the gateway was started with more than it needs.
-var Forbidden = []string{
-	"DATABASE_URL", "DATABASE_MIGRATOR_URL", "RELAY_DATABASE_URL", "WORKER_DATABASE_URL",
-	"POSTGRES_PASSWORD", "MIGRATOR_DB_PASSWORD", "APP_DB_PASSWORD", "RELAY_DB_PASSWORD",
-	"WORKER_DB_PASSWORD", "KEYCLOAK_DB_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "OIDC_CLIENT_SECRET",
+// secrets lists every credential in .env, and the PG* variables pgx would read in place of anything a URL
+// leaves out. Each program may read its own database URL, and refuses to start with any of the others: it
+// was started with more than it needs (ADR-0008, section 5).
+var secrets = []string{
+	"DATABASE_URL", "DATABASE_MIGRATOR_URL", "INGEST_DATABASE_URL", "RELAY_DATABASE_URL",
+	"WORKER_DATABASE_URL", "POSTGRES_PASSWORD", "MIGRATOR_DB_PASSWORD", "APP_DB_PASSWORD",
+	// The bootstrap's copies of the programs' own passwords: they read theirs only inside their URL.
+	"INGEST_DB_PASSWORD", "RELAY_DB_PASSWORD", "WORKER_DB_PASSWORD",
+	"KEYCLOAK_DB_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "OIDC_CLIENT_SECRET",
 	"SESSION_ENCRYPTION_KEY", "CURSOR_SIGNING_KEY", "DEV_USER_PASSWORD", "OBJECT_STORAGE_ACCESS_KEY",
 	"OBJECT_STORAGE_SECRET_KEY", "SAMPLE_COMMERCE_AGENT_TOKEN",
-	// The bootstrap's copy of the gateway's own password: the gateway reads it only inside its URL.
-	"INGEST_DB_PASSWORD",
 	"PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGPASSFILE", "PGAPPNAME",
 	"PGCONNECT_TIMEOUT", "PGSSLMODE", "PGSSLKEY", "PGSSLCERT", "PGSSLCERTMODE", "PGSSLSNI",
 	"PGSSLROOTCERT", "PGSSLPASSWORD", "PGSSLNEGOTIATION", "PGTARGETSESSIONATTRS", "PGSERVICE",
@@ -80,8 +82,20 @@ var Forbidden = []string{
 	"PGCHANNELBINDING", "PGREQUIREAUTH",
 }
 
+func allSecretsBut(own string) []string {
+	return slices.DeleteFunc(slices.Clone(secrets), func(name string) bool { return name == own })
+}
+
+// Forbidden and RelayForbidden list the settings that must not reach each program.
+var (
+	Forbidden      = allSecretsBut("INGEST_DATABASE_URL")
+	RelayForbidden = allSecretsBut("RELAY_DATABASE_URL")
+)
+
 // Error names the settings at fault, never their values, which may hold passwords.
 type Error struct {
+	// The Makefile target that starts the program.
+	Command   string
 	Invalid   []string
 	Forbidden []string
 }
@@ -90,7 +104,7 @@ func (e *Error) Error() string {
 	var parts []string
 	if len(e.Forbidden) > 0 {
 		parts = append(parts, "settings meant for other processes are in the environment: "+
-			strings.Join(e.Forbidden, ", ")+". Start the gateway with `make gateway`, which passes only its own settings")
+			strings.Join(e.Forbidden, ", ")+". Start it with `make "+e.Command+"`, which passes only its own settings")
 	}
 	if len(e.Invalid) > 0 {
 		parts = append(parts, "missing or invalid settings: "+strings.Join(e.Invalid, ", "))
@@ -100,14 +114,8 @@ func (e *Error) Error() string {
 
 // Load reads the settings through lookup, which is os.LookupEnv outside tests.
 func Load(lookup func(string) (string, bool)) (Config, error) {
-	cfgErr := &Error{}
-	for _, name := range Forbidden {
-		if _, present := lookup(name); present {
-			cfgErr.Forbidden = append(cfgErr.Forbidden, name)
-		}
-	}
-
-	r := reader{lookup: lookup, err: cfgErr}
+	r := newReader(lookup, "gateway", Forbidden)
+	cfgErr := r.err
 	cfg := Config{
 		AppEnv:      r.oneOf("APP_ENV", "local", "test"),
 		AppVersion:  r.text("APP_VERSION", 50),
@@ -196,6 +204,17 @@ func (c Config) Address() string {
 type reader struct {
 	lookup func(string) (string, bool)
 	err    *Error
+}
+
+// newReader reads settings, after recording any forbidden one that is present.
+func newReader(lookup func(string) (string, bool), command string, forbidden []string) reader {
+	r := reader{lookup: lookup, err: &Error{Command: command}}
+	for _, name := range forbidden {
+		if _, present := lookup(name); present {
+			r.err.Forbidden = append(r.err.Forbidden, name)
+		}
+	}
+	return r
 }
 
 func (r reader) get(name string) (string, bool) {

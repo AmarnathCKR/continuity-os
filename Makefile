@@ -1,10 +1,14 @@
 .DEFAULT_GOAL := help
 PNPM := corepack pnpm
-COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml --profile core
+COMPOSE_ANY := docker compose --env-file .env -f infrastructure/compose/compose.yaml
+COMPOSE := $(COMPOSE_ANY) --profile core
+COMPOSE_EVENTS := $(COMPOSE_ANY) --profile events
+# For commands that concern every container, whichever profile started it.
+COMPOSE_ALL := $(COMPOSE_ANY) --profile core --profile events
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
 	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
-	console test-console test-browser test-e2e seed gateway simulate \
+	console test-console test-browser test-e2e seed gateway simulate relay events-up events-down test-events \
 	openapi-check lint format typecheck test go-check policy hygiene security check
 
 help: ## List commands
@@ -21,19 +25,26 @@ setup: ## Install dependencies, create .env, enable git hooks
 infra-up: ## Start PostgreSQL, Redis and Keycloak, and wait until healthy
 	$(COMPOSE) up -d --wait
 
-infra-down: ## Stop containers, keep data
-	$(COMPOSE) down
+infra-down: ## Stop every container, Kafka too; keep data
+	$(COMPOSE_ALL) down
 
 infra-status: ## Show container status
-	$(COMPOSE) ps
+	$(COMPOSE_ALL) ps
 
 infra-logs: ## Follow container logs
-	$(COMPOSE) logs -f --tail=100
+	$(COMPOSE_ALL) logs -f --tail=100
 
 infra-reset: ## DESTRUCTIVE: stop containers and delete local data
 	@printf 'This deletes all local ContinuityOS database data. Type "reset" to continue: '; \
 	read answer; [ "$$answer" = "reset" ] || { echo "Cancelled."; exit 1; }
-	$(COMPOSE) down --volumes
+	$(COMPOSE_ALL) down --volumes
+
+events-up: ## Start Kafka and create its topics; safe to repeat
+	$(COMPOSE_EVENTS) up -d --wait kafka
+	$(COMPOSE_EVENTS) run --rm kafka-topics
+
+events-down: ## Stop Kafka, keep its data
+	$(COMPOSE_EVENTS) rm --stop --force kafka kafka-topics
 
 db-bootstrap: ## Create or update database roles; keeps data
 	$(COMPOSE) up -d --wait postgres
@@ -55,6 +66,13 @@ test-integration: ## Run database tests; needs PostgreSQL running
 	@# The Go tests get their own migrated database, made and dropped by the control API's harness.
 	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../ingestion-gateway && \
 		go test -race -count=1 -timeout 2m -tags integration ./internal/app/ ./internal/database/ ./internal/ingest/'
+	@# A database of its own: the relay drains the queue of every organization, also of the tests above.
+	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../ingestion-gateway && \
+		go test -race -count=1 -timeout 2m -tags integration ./internal/relay/'
+
+test-events: ## Check the relay against the real Kafka (needs make infra-up and make events-up)
+	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../ingestion-gateway && \
+		go test -race -count=1 -timeout 3m -tags "integration events" -run TestKafka ./internal/relay/'
 
 test-keycloak: ## Check sign-in and tokens against the local Keycloak
 	$(PNPM) --filter @continuityos/control-api test:keycloak
@@ -69,7 +87,10 @@ test-console: ## Check console sessions against the local Redis and Keycloak
 	$(PNPM) --filter @continuityos/console test:integration
 
 gateway: ## Run the ingestion gateway on 127.0.0.1:8090 (needs make migrate)
-	@node scripts/gateway.ts
+	@node scripts/go-service.ts gateway
+
+relay: ## Publish stored events to Kafka (needs make events-up)
+	@node scripts/go-service.ts relay
 
 seed: ## Create demo data through the API (needs make api): Acme Retail with alice, bob and sample-commerce
 	$(PNPM) --filter @continuityos/control-api seed
@@ -108,8 +129,8 @@ test: ## Run unit tests
 go-check: ## Check Go formatting, vet and run Go unit tests with the race detector
 	@cd services/ingestion-gateway && unformatted="$$(gofmt -l .)" && \
 		{ [ -z "$$unformatted" ] || { echo "Not gofmt-formatted: $$unformatted"; exit 1; }; }
-	@# With the integration tag, vet checks every file, tagged or not, in one pass.
-	cd services/ingestion-gateway && go vet -tags integration ./...
+	@# With every tag, vet checks every file, tagged or not, in one pass.
+	cd services/ingestion-gateway && go vet -tags "integration events" ./...
 	@# Two packages read files outside the Go module: config reads .env.example, and envelope reads the
 	@# shared fixtures and runs the TypeScript validator. Go cannot tell when their cached results are
 	@# stale, so they always run.

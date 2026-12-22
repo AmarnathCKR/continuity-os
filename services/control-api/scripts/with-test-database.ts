@@ -24,6 +24,7 @@ try {
         // Only for integration/revoke-agent-credential.ts, which runs the control API's revocation.
         TEST_APP_DATABASE_URL: database.appUrl,
         TEST_INGEST_DATABASE_URL: database.roleUrls.continuityos_ingest,
+        TEST_RELAY_DATABASE_URL: database.roleUrls.continuityos_relay,
         TEST_WORKER_DATABASE_URL: database.roleUrls.continuityos_worker,
       },
     });

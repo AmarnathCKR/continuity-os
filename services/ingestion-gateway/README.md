@@ -1,12 +1,12 @@
 # ingestion-gateway
 
-The Go service that accepts events from producers
+Two Go programs: the gateway accepts events from producers, and the [relay](#relay) publishes them to Kafka
 ([ADR-0007](../../docs/adr/0007-ingestion-architecture-and-delivery.md),
 [ADR-0008](../../docs/adr/0008-agent-credentials-and-ingestion-security.md),
 [ADR-0009](../../docs/adr/0009-failed-authentication-limit.md)).
 
-_Status: Milestone 2, task 05. The gateway accepts, validates and stores events. The relay that publishes
-them to Kafka arrives in task 09._
+_Status: Milestone 2, tasks 05 and 09. Events are accepted, stored and published to Kafka. The worker that reads the
+stream arrives in task 10._
 
 ## Running it
 
@@ -219,6 +219,50 @@ tests read them in memory.
 The specification also lists environment and service labels. They are left out: every organization creates
 its own, so their number has no bound. Attributes never hold an ID, a path or anything a producer sent.
 
+## Relay
+
+`cmd/relay` drains `event_outbox` into the topic `continuity.events.v1`
+([ADR-0007, section 5](../../docs/adr/0007-ingestion-architecture-and-delivery.md#5-relay)). It has no network
+listener, and its database role can read events' attributes but never their `data`.
+
+```sh
+make events-up   # Kafka and its topics
+make relay
+```
+
+- **At least once:** a row leaves the queue only after Kafka has confirmed its message on every in-sync replica. A crash
+  in between publishes the event again, so consumers must ignore repeats.
+- **One at a time:** the active relay holds a PostgreSQL advisory lock. Others stand by and take over within about a
+  second. The lock and every claim share one database connection, so a relay that loses its connection loses both.
+- **Kafka or the network is down:** nothing counts against the events, and none is parked, however long it lasts. The
+  relay tries again after 0.5 seconds, then less often, up to every 10 seconds. Ingestion is not affected.
+- **An event that cannot be published,** such as one Kafka finds too large, is tried `RELAY_MAX_ATTEMPTS` times and then
+  parked: it is skipped until an operator unparks it
+  ([runbook](../../docs/runbooks/local-stack.md#event-stream)). Kafka refuses a whole batch for one such event, so
+  each refused message is sent again alone before it is blamed.
+- **Message:** a CloudEvent without `data`, with the key `tenant:correlation`, so the events of one business transaction
+  stay on one partition. `time` is the stored UTC value. Consumers read the body from PostgreSQL.
+- **Startup:** it refuses to start with another program's secrets, as another role, without the role's
+  `transaction_timeout`, or with a Kafka broker that is not on this machine: the local broker has no authentication. Every later
+  connection is checked too, because brokers tell clients which addresses to use.
+- **Shutdown:** it finishes the claim in progress first.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `RELAY_BATCH_SIZE` | 100 | Rows claimed at once |
+| `RELAY_POLL_INTERVAL_MS` | 200 | Wait between claims when the queue is short |
+| `RELAY_PRODUCE_TIMEOUT_MS` | 5000 | How long one claim waits for Kafka |
+| `RELAY_MAX_ATTEMPTS` | 5 | Failures of its own after which an event is parked |
+
+| Metric | Meaning |
+|---|---|
+| `continuity_outbox_waiting_events`, `continuity_outbox_oldest_event_age_seconds` | The backlog |
+| `continuity_outbox_parked_events` | Events an operator must look at |
+| `continuity_outbox_events_total` | Results: `published`, `failed` or `parked` |
+
+Only the active relay reports the first three, every 10 seconds. The log names an event that failed by its record ID and
+a reason code. The producer's IDs and text are never logged.
+
 ## Shutting down
 
 On `SIGINT` or `SIGTERM` the gateway stops accepting connections and lets requests in flight finish.
@@ -230,7 +274,8 @@ with an error that says so.
 | Command | Runs |
 |---|---|
 | `make go-check` (part of `make check`) | `gofmt`, `go vet`, unit tests with `-race` |
-| `make test-integration` | Also the Go tests tagged `integration`, against a new migrated database |
+| `make test-integration` | Also the Go tests tagged `integration`, against new migrated databases. The relay's tests use a broker in memory |
+| `make test-events` | The relay against the real Kafka. Needs `make infra-up` and `make events-up`; CI does not run it |
 
 Integration tests fail rather than skip without their database. `make test-integration` creates it with
 the control API's migrations, sets `TEST_*_DATABASE_URL`, and drops it afterwards.
