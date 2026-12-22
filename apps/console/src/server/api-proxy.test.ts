@@ -5,12 +5,13 @@ import {
   forwardToApi,
   isAllowed,
   MAX_BODY_BYTES,
+  NOT_YET_OFFERED,
 } from "./api-proxy.ts";
 import { startUpstream } from "./testing.ts";
 
 const ID = "0193d5f0-1111-7abc-8def-0123456789ab";
 
-test("the allowlist offers exactly the documented API operations, except health checks", () => {
+test("the allowlist offers exactly the documented API operations, except health checks and those not yet offered", () => {
   const document = JSON.parse(
     readFileSync(
       new URL("../../../../docs/api/openapi.json", import.meta.url),
@@ -24,7 +25,14 @@ test("the allowlist offers exactly the documented API operations, except health 
         (method) => `${method.toUpperCase()} ${path.replace("/api/v1", "")}`,
       ),
     );
-  expect([...ALLOWED_OPERATIONS].sort()).toEqual(documented.sort());
+  expect([...ALLOWED_OPERATIONS].sort()).toEqual(
+    documented
+      .filter((operation) => !NOT_YET_OFFERED.includes(operation))
+      .sort(),
+  );
+  // Every exception is a real operation, so a renamed one cannot slip through.
+  for (const operation of NOT_YET_OFFERED)
+    expect(documented).toContain(operation);
 });
 
 describe("isAllowed", () => {
@@ -44,6 +52,7 @@ describe("isAllowed", () => {
     ["GET", `/organizations/${ID}%2F..%2Fmembers`],
     ["GET", `/organizations/${ID}/members/`],
     ["GET", "/admin"],
+    ["POST", `/organizations/${ID}/agent-credentials`],
   ])("%s %s is refused", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);
   });

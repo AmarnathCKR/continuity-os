@@ -13,6 +13,8 @@ IGNORED_PARTS = {".git", "node_modules", ".venv", "venv", "dist", "build", "targ
 SECRET_PATTERNS = [
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(r"(?i)\bAKIA[0-9A-Z]{16}\b"),
+    # ContinuityOS agent credential (ADR-0008, section 7). Tests build tokens at run time.
+    re.compile(r"cos_agent_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])"),
 ]
 
 

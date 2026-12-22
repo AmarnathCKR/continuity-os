@@ -325,6 +325,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/agent-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Agent credentials of an organization, newest first
+         * @description Tokens are never listed: they are shown once, at creation.
+         */
+        get: operations["listAgentCredentials"];
+        put?: never;
+        /**
+         * Create an agent credential
+         * @description Returns `token` only once: store it in the producer's secret store. A repeated request returns the credential as it was created, without the token. The environment's project and system must be active, and a service must be linked to the environment. An environment has at most 20 active credentials. Each expires after `AGENT_CREDENTIAL_TTL_DAYS`. If the response is lost, the token cannot be recovered: revoke that credential and create another.
+         */
+        post: operations["createAgentCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/agent-credentials/{credentialId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an agent credential
+         * @description Takes effect immediately, after batches already being written, and cannot be undone. Revoking a revoked credential changes nothing. A 503 means the outcome is unknown: send it again until it returns 200 with status `revoked`.
+         */
+        post: operations["revokeAgentCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -340,6 +384,25 @@ export type components = {
                     code: string;
                 }[];
             };
+        };
+        AgentCredentialInput: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            environmentId: string;
+            serviceId: string | null;
+            scopes: "events:write"[];
+            /** @enum {string} */
+            status: "active" | "expired" | "revoked";
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            revokedAt: string | null;
+            revokedBy: string | null;
         };
         /** @description An organization and the caller's role in it */
         OrganizationInput: {
@@ -460,6 +523,25 @@ export type components = {
                     code: string;
                 }[];
             };
+        };
+        AgentCredential: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            environmentId: string;
+            serviceId: string | null;
+            scopes: "events:write"[];
+            /** @enum {string} */
+            status: "active" | "expired" | "revoked";
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            revokedAt: string | null;
+            revokedBy: string | null;
         };
         /** @description An organization and the caller's role in it */
         Organization: {
@@ -1524,6 +1606,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Service"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listAgentCredentials: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                environmentId?: string;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentCredential"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createAgentCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description A label for people, such as the producer's name */
+                    name: string;
+                    /** Format: uuid */
+                    environmentId: string;
+                    /**
+                     * Format: uuid
+                     * @description Limits the credential to events from this service
+                     */
+                    serviceId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        credential: components["schemas"]["AgentCredential"];
+                        /** @description The bearer token for the ingestion gateway: `cos_agent_` and 43 base64url characters */
+                        token?: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    revokeAgentCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCredential"];
                 };
             };
             /** @description Default Response */

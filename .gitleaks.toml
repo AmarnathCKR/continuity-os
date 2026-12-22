@@ -1,0 +1,13 @@
+# Secret scanning for `make security` and the pre-commit hook: gitleaks' default rules, plus
+# ContinuityOS agent credentials (ADR-0008, section 7).
+title = "ContinuityOS"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "continuityos-agent-credential"
+description = "ContinuityOS agent credential"
+regex = '''(cos_agent_[A-Za-z0-9_-]{43})(?:[^A-Za-z0-9_-]|$)'''
+secretGroup = 1
+keywords = ["cos_agent_"]

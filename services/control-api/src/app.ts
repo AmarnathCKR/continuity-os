@@ -28,6 +28,7 @@ import { AppError, toAppError } from "./errors.ts";
 import { HttpTelemetry } from "./http-telemetry.ts";
 import { Idempotency } from "./idempotency.ts";
 import { createLoggerOptions, SafeLogController } from "./logging.ts";
+import { registerCredentialRoutes } from "./modules/credentials/routes.ts";
 import { registerHealthRoutes } from "./modules/health/routes.ts";
 import { registerMemberRoutes } from "./modules/members/routes.ts";
 import { registerOrganizationRoutes } from "./modules/organizations/routes.ts";
@@ -160,6 +161,7 @@ export async function buildApp(options: {
         registerOrganizationRoutes(scope as App, shared);
         registerMemberRoutes(scope as App, { ...shared, config });
         registerRegistryRoutes(scope as App, { ...shared, config });
+        registerCredentialRoutes(scope as App, { ...shared, config });
       });
     },
     { prefix: config.CONTROL_API_BASE_PATH },

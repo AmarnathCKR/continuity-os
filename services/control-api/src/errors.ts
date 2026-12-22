@@ -105,6 +105,12 @@ const ERRORS = {
     errorClass: "conflict",
     message: "The organization has reached its limit of registered services.",
   },
+  CREDENTIAL_LIMIT_REACHED: {
+    status: 409,
+    errorClass: "conflict",
+    message:
+      "The environment has reached its limit of active agent credentials. Revoke one first.",
+  },
   IDEMPOTENCY_KEY_REUSED: {
     status: 409,
     errorClass: "conflict",

@@ -151,6 +151,25 @@ interface ServiceEnvironmentsTable {
   created_at: ImmutableDefault<Date>;
 }
 
+/**
+ * The runtime role can read neither the token hash nor any column it may not select, and can update
+ * only the revocation (ADR-0008, section 5).
+ */
+interface AgentCredentialsTable {
+  id: ImmutableDefault<string>;
+  tenant_id: Immutable<string>;
+  environment_id: Immutable<string>;
+  service_id: Immutable<string | null>;
+  name: Immutable<string>;
+  token_hash: ColumnType<never, string, never>;
+  scopes: ColumnType<string[], never, never>;
+  expires_at: ColumnType<Date, unknown, never>;
+  created_by: Immutable<string>;
+  created_at: ColumnType<Date, never, never>;
+  revoked_at: ColumnType<Date | null, never, unknown>;
+  revoked_by: ColumnType<string | null, never, string>;
+}
+
 export interface Database {
   organizations: OrganizationsTable;
   users: UsersTable;
@@ -162,6 +181,7 @@ export interface Database {
   environments: EnvironmentsTable;
   services: ServicesTable;
   service_environments: ServiceEnvironmentsTable;
+  agent_credentials: AgentCredentialsTable;
   idempotency_keys: IdempotencyKeysTable;
   user_idempotency_keys: UserIdempotencyKeysTable;
 }

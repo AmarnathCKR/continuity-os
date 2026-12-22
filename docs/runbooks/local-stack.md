@@ -4,7 +4,7 @@
 |---|---|
 | `run make setup` error from Compose | `.env` is missing or lacks a value. Run `make setup`, or compare it with `.env.example`. |
 | Password authentication failed | `.env` was recreated after the database volume. Run `make db-bootstrap` to apply its passwords to the migration, application and Keycloak roles. |
-| `DATABASE_MIGRATOR_URL is not set`, or Compose says `run make setup` | `.env` predates a new setting. Run `make setup`, which adds missing settings and keeps current ones. |
+| `DATABASE_MIGRATOR_URL is not set`, Compose says `run make setup`, or the API names a missing setting such as `AGENT_CREDENTIAL_TTL_DAYS` | `.env` predates a new setting. Run `make setup`, which adds missing settings and keeps current ones. |
 | Migration fails because a role or schema is missing | The volume predates the migration role. Run `make db-bootstrap`, then `make migrate`. |
 | The API says its role can bypass tenant isolation | `DATABASE_URL` uses the wrong role. It must use `continuityos_app`. Do not work around this check. |
 | Port already in use | Change `POSTGRES_PORT`, `REDIS_PORT` or `KEYCLOAK_PORT` in `.env`, and the matching URLs. |
@@ -27,6 +27,24 @@ and the `sample-commerce` system with `sandbox` and `development` environments a
 `carol` is not a member. It uses the public API, so it follows the same rules as real use, and running
 it again only completes what is missing. To remove the data, run `make infra-reset`, which deletes all
 local data.
+
+## Agent credentials
+
+Producers send events with agent credentials
+([ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md)). Owners and admins manage them
+through `/organizations/{org}/agent-credentials`; the console page arrives in Milestone 2, task 11.
+
+- **The token** (`cos_agent_` and 43 more characters) is shown once, in the create response. Only its
+  SHA-256 hash is stored, and the API cannot read even that. A lost token cannot be recovered: revoke the
+  credential and create another.
+- **Limits:** an environment has at most 20 active credentials. Each expires after
+  `AGENT_CREDENTIAL_TTL_DAYS` (90).
+- **A leaked token:** revoke its credential with `POST /organizations/{org}/agent-credentials/{id}/revoke`.
+  The revocation waits for batches already being written, then no event is accepted with it. It cannot
+  be undone. A 503 means the outcome is unknown: send it again until it returns 200 with status
+  `revoked`.
+- **Finding a leak:** `make security` and the pre-commit hook flag `cos_agent_` tokens in the repository
+  (`.gitleaks.toml`), and so does CI's hygiene check.
 
 ## Database roles
 
