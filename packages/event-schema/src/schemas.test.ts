@@ -38,7 +38,6 @@ const SCHEMA_CANNOT_EXPRESS: Readonly<Record<string, string>> = {
   "source with a non-numeric port": "URI-reference structure",
   "source with two colons in the authority": "URI-reference structure",
   "source with two @ in the authority": "URI-reference structure",
-  "year zero": "the year range after conversion to UTC",
   "year one that is year zero in UTC": "the year range after conversion to UTC",
 };
 

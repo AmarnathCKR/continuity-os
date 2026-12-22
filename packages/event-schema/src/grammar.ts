@@ -154,7 +154,9 @@ export function parseTime(value: string): ParsedTime | undefined {
   const hour = Number(h);
   const minute = Number(mi);
   const second = Number(s);
-  if (month < 1 || month > 12 || day < 1) return undefined;
+  // There is no year zero, even one that converts to year 0001 in UTC: the stored event keeps the
+  // producer's text, and PostgreSQL refuses to read year zero.
+  if (year === 0 || month < 1 || month > 12 || day < 1) return undefined;
   const monthDays =
     month === 2 && isLeapYear(year) ? 29 : (DAYS_IN_MONTH[month - 1] ?? 0);
   if (day > monthDays || hour > 23 || minute > 59 || second > 59)

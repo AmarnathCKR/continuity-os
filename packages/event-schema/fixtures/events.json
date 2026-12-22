@@ -2822,6 +2822,24 @@
       }
     },
     {
+      "name": "year zero with an offset that converts to year one",
+      "event": {
+        "specversion": "1.0",
+        "id": "e1",
+        "source": "/s",
+        "type": "t.created",
+        "time": "0000-12-31T23:00:00-01:00",
+        "correlationid": "c1",
+        "data": {}
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time",
+        "eventId": "e1"
+      }
+    },
+    {
       "name": "year one that is year zero in UTC",
       "event": {
         "specversion": "1.0",
@@ -2912,6 +2930,87 @@
         "code": "AMBIGUOUS_DATA",
         "path": "/data",
         "eventId": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001"
+      }
+    },
+    {
+      "name": "data, payload and data_base64: ambiguity is reported first",
+      "event": {
+        "specversion": "1.0",
+        "id": "e1",
+        "source": "/s",
+        "type": "t.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "c1",
+        "data_base64": "e30=",
+        "payload": {},
+        "data": {}
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "AMBIGUOUS_DATA",
+        "path": "/data",
+        "eventId": "e1"
+      }
+    },
+    {
+      "name": "33 members, the 33rd repeating the first",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"k0\":0,\"k1\":0,\"k2\":0,\"k3\":0,\"k4\":0,\"k5\":0,\"k6\":0,\"k7\":0,\"k8\":0,\"k9\":0,\"k10\":0,\"k11\":0,\"k12\":0,\"k13\":0,\"k14\":0,\"k15\":0,\"k16\":0,\"k17\":0,\"k18\":0,\"k19\":0,\"k20\":0,\"k21\":0,\"k22\":0,\"k23\":0,\"k24\":0,\"k25\":0,\"k26\":0,\"k27\":0,\"k28\":0,\"k29\":0,\"k30\":0,\"k31\":0,\"k0\":0}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data",
+        "eventId": null
+      }
+    },
+    {
+      "name": "40 members, a repeat written with an escape",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"k0\":0,\"k1\":0,\"k2\":0,\"k3\":0,\"k4\":0,\"k5\":0,\"k6\":0,\"k7\":0,\"k8\":0,\"k9\":0,\"k10\":0,\"k11\":0,\"k12\":0,\"k13\":0,\"k14\":0,\"k15\":0,\"k16\":0,\"k17\":0,\"k18\":0,\"k19\":0,\"k20\":0,\"k21\":0,\"k22\":0,\"k23\":0,\"k24\":0,\"k25\":0,\"k26\":0,\"k27\":0,\"k28\":0,\"k29\":0,\"k30\":0,\"k31\":0,\"k32\":0,\"k33\":0,\"k34\":0,\"\\u006b3\":0,\"k36\":0,\"k37\":0,\"k38\":0,\"k39\":0}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data",
+        "eventId": null
+      }
+    },
+    {
+      "name": "40 members, an astral name repeated as an escaped pair",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"k0\":0,\"k1\":0,\"k2\":0,\"k3\":0,\"k4\":0,\"k5\":0,\"k6\":0,\"k7\":0,\"k8\":0,\"k9\":0,\"k10\":0,\"k11\":0,\"k12\":0,\"k13\":0,\"k14\":0,\"k15\":0,\"k16\":0,\"k17\":0,\"k18\":0,\"k19\":0,\"k20\":0,\"k21\":0,\"k22\":0,\"k23\":0,\"k24\":0,\"k25\":0,\"k26\":0,\"k27\":0,\"k28\":0,\"k29\":0,\"k30\":0,\"k31\":0,\"k32\":0,\"k33\":0,\"😀\":0,\"k35\":0,\"k36\":0,\"k37\":0,\"k38\":0,\"k39\":0,\"\\ud83d\\ude00\":0}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data",
+        "eventId": null
+      }
+    },
+    {
+      "name": "40 members, an earlier member's bad value comes before a repeat",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"k0\":0,\"k1\":0,\"k2\":0,\"k3\":0,\"k4\":0,\"k5\":0,\"k6\":0,\"k7\":0,\"k8\":0,\"k9\":0,\"k10\":0,\"k11\":0,\"k12\":0,\"k13\":0,\"k14\":0,\"k15\":0,\"k16\":0,\"k17\":0,\"k18\":0,\"k19\":0,\"k20\":1e21,\"k21\":0,\"k22\":0,\"k23\":0,\"k24\":0,\"k25\":0,\"k26\":0,\"k27\":0,\"k28\":0,\"k29\":0,\"k30\":0,\"k31\":0,\"k32\":0,\"k33\":0,\"k34\":0,\"k3\":0,\"k36\":0,\"k37\":0,\"k38\":0,\"k39\":0}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/k20",
+        "eventId": null
+      }
+    },
+    {
+      "name": "40 members, a later member's bad value comes after a repeat",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"k0\":0,\"k1\":0,\"k2\":0,\"k3\":0,\"k4\":0,\"k5\":0,\"k6\":0,\"k7\":0,\"k8\":0,\"k9\":0,\"k10\":0,\"k11\":0,\"k12\":0,\"k13\":0,\"k14\":0,\"k15\":0,\"k16\":0,\"k17\":0,\"k18\":0,\"k19\":0,\"k20\":0,\"k21\":0,\"k22\":0,\"k23\":0,\"k24\":0,\"k25\":0,\"k26\":0,\"k27\":0,\"k28\":0,\"k29\":0,\"k30\":0,\"k31\":0,\"k32\":0,\"k33\":0,\"k34\":0,\"k3\":0,\"k36\":1e21,\"k37\":0,\"k38\":0,\"k39\":0}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data",
+        "eventId": null
+      }
+    },
+    {
+      "name": "40 distinct members",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"k0\":0,\"k1\":0,\"k2\":0,\"k3\":0,\"k4\":0,\"k5\":0,\"k6\":0,\"k7\":0,\"k8\":0,\"k9\":0,\"k10\":0,\"k11\":0,\"k12\":0,\"k13\":0,\"k14\":0,\"k15\":0,\"k16\":0,\"k17\":0,\"k18\":0,\"k19\":0,\"k20\":0,\"k21\":0,\"k22\":0,\"k23\":0,\"k24\":0,\"k25\":0,\"k26\":0,\"k27\":0,\"k28\":0,\"k29\":0,\"k30\":0,\"k31\":0,\"k32\":0,\"k33\":0,\"k34\":0,\"k35\":0,\"k36\":0,\"k37\":0,\"k38\":0,\"k39\":0}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
       }
     },
     {

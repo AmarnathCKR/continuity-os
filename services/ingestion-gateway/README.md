@@ -5,9 +5,10 @@ The Go service that accepts events from producers
 [ADR-0008](../../docs/adr/0008-agent-credentials-and-ingestion-security.md),
 [ADR-0009](../../docs/adr/0009-failed-authentication-limit.md)).
 
-_Status: Milestone 2, task 05a. The gateway starts, checks its database role, and authenticates agent
-tokens. Task 05b adds the ingestion route, `POST /ingest/v1/events`, with the credential limits,
-validation, the write transaction and OpenTelemetry metrics. Until then the route answers 404._
+_Status: Milestone 2, tasks 05a and 05b. The gateway starts, checks its database role, and authenticates
+agent tokens, and the envelope validator is ready. Task 05c adds the ingestion route,
+`POST /ingest/v1/events`, with the credential limits, the write transaction and OpenTelemetry metrics.
+Until then the route answers 404._
 
 ## Running it
 
@@ -87,6 +88,33 @@ has its connection closed instead of drained. Reading the body is bounded by the
 
 Limits and the memories of recent tokens are per gateway instance, and each tracks at most 10,000 keys.
 A full memory of failures evicts one at random; a full memory of matches grants no new exemption.
+
+## Envelope validator
+
+[`internal/envelope`](internal/envelope) validates request bodies against
+[ADR-0006](../../docs/adr/0006-event-envelope.md). It mirrors the TypeScript validator in
+[`packages/event-schema`](../../packages/event-schema), whose README states the rules both follow, and has
+no dependency: its JSON tokenizer is our own ([ADR-0010](../../docs/adr/0010-gateway-json-tokenizer.md)).
+
+- **Bounded work:** each event's size is measured before anything is built for it, nothing deeper than
+  the depth limit is kept, and a tree is allocated once. Validating an event near the size limit allocates
+  at most about 20 times its size, whatever its shape (16.7 measured, 18.4 under the race detector). An
+  event nested 100,000 deep is rejected alone.
+- **Fails closed:** `ValidateRequest` refuses to run with a scope that is not canonical UUIDs, limits
+  that are zero or too large, or no receipt time.
+- **Held to the TypeScript validator by:**
+  - the shared fixtures and content-hash vectors, read from `packages/event-schema`;
+  - a differential test that runs both validators over 6,000 requests, with four contexts, and compares
+    every result, including whole-request messages;
+  - fuzz tests, one of which checks that the tokenizer accepts exactly what `encoding/json` accepts. CI
+    runs only their seeds; run them longer by hand before changing the parser.
+- **Always run:** `make go-check` runs this package, and `internal/config`, without Go's test cache,
+  because their tests read files outside the Go module, which the cache cannot see change.
+
+```sh
+cd services/ingestion-gateway
+go test -run '^$' -fuzz FuzzValidateRequest -fuzztime 60s ./internal/envelope/
+```
 
 ## Errors
 
