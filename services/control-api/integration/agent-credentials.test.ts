@@ -546,11 +546,16 @@ test("the lock key is the credential ID's last 32 bits, as a signed integer", as
   }
 });
 
-test("only the control API's role has a policy, and it cannot read token hashes", async () => {
-  const policies = await api.sql<{ roles: string[] }>(
-    "SELECT roles::text[] AS roles FROM pg_policies WHERE tablename = 'agent_credentials'",
+test("the tenant policy is the control API's alone, and it cannot read token hashes", async () => {
+  // The ingest role's lookup by hash is the only other policy (ADR-0008, section 5).
+  const policies = await api.sql<{ name: string; roles: string[] }>(
+    `SELECT policyname AS name, roles::text[] AS roles FROM pg_policies
+     WHERE tablename = 'agent_credentials' ORDER BY policyname`,
   );
-  assert.deepEqual(policies, [{ roles: ["continuityos_app"] }]);
+  assert.deepEqual(policies, [
+    { name: "by_agent_token_hash", roles: ["continuityos_ingest"] },
+    { name: "tenant_isolation", roles: ["continuityos_app"] },
+  ]);
 
   const { org, environmentId } = await setUp();
   await create(org, { environmentId });
