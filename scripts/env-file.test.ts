@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
+import {
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { createEnv, upgradeEnv } from "./env-file.ts";
+import {
+  createEnv,
+  replaceEnvFile,
+  setEnvValue,
+  upgradeEnv,
+} from "./env-file.ts";
 
 const EXAMPLE = `# Database
 APP_PW=change_me_app
@@ -40,4 +57,33 @@ test("a complete file is unchanged", () => {
   const result = upgradeEnv(EXAMPLE, current, counter());
   assert.equal(result.content, current);
   assert.deepEqual(result.added, []);
+});
+
+test("setting a value changes only its line", () => {
+  const current = "A=1\n# TOKEN=comment\nTOKEN=\nMY_TOKEN=x\nB=$&\n";
+  assert.equal(
+    setEnvValue(current, "TOKEN", "abc_-1"),
+    "A=1\n# TOKEN=comment\nTOKEN=abc_-1\nMY_TOKEN=x\nB=$&\n",
+  );
+  assert.equal(setEnvValue("TOKEN=old # note", "TOKEN", "new"), "TOKEN=new");
+  assert.throws(() => setEnvValue("A=1\n", "TOKEN", "x"), /make setup/);
+  assert.throws(() => setEnvValue("TOKEN=\nTOKEN=\n", "TOKEN", "x"), /once/);
+  // The value itself is a secret, so no error shows it.
+  assert.throws(
+    () => setEnvValue(current, "TOKEN", "sec\nret"),
+    (error) => error instanceof Error && !error.message.includes("sec"),
+  );
+});
+
+test("replacing the file keeps a link and leaves nothing behind", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "env-file-"));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const [shared, link] = [join(directory, "shared"), join(directory, ".env")];
+  writeFileSync(shared, "A=1\n", { mode: 0o644 });
+  symlinkSync(shared, link);
+  replaceEnvFile(link, "A=2\n");
+  assert.ok(lstatSync(link).isSymbolicLink());
+  assert.equal(readFileSync(shared, "utf8"), "A=2\n");
+  assert.equal(statSync(shared).mode & 0o777, 0o600);
+  assert.deepEqual(readdirSync(directory).sort(), [".env", "shared"]);
 });

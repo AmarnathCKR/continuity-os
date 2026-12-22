@@ -1,3 +1,4 @@
+import { realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { parseEnv } from "./policy.ts";
 
 const PLACEHOLDER = /(?<==|:)change_me_\w+/g;
@@ -37,6 +38,37 @@ export function upgradeEnv(
     added,
     unused,
   };
+}
+
+/**
+ * Replaces an existing .env in one step, so an interruption cannot leave a partial file. A link to a shared
+ * file stays a link. Only the owner may read the result.
+ */
+export function replaceEnvFile(path: string, content: string): void {
+  const target = realpathSync(path);
+  const temporary = `${target}.tmp`;
+  try {
+    writeFileSync(temporary, content, { mode: 0o600 });
+    renameSync(temporary, target);
+  } catch (error) {
+    rmSync(temporary, { force: true });
+    throw error;
+  }
+}
+
+/** Sets one setting that the file already has, and leaves every other line as it is. */
+export function setEnvValue(
+  current: string,
+  key: string,
+  value: string,
+): string {
+  // A value that needs quoting, or that holds another line, is never needed here.
+  if (!/^[\w./:@-]*$/.test(value))
+    throw new Error(`The value of ${key} has characters that .env cannot hold`);
+  const line = new RegExp(`^${key}=.*$`, "gm");
+  if (current.match(line)?.length !== 1)
+    throw new Error(`.env must have ${key} exactly once. Run \`make setup\``);
+  return current.replace(line, () => `${key}=${value}`);
 }
 
 function fill(

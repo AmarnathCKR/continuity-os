@@ -1,0 +1,18 @@
+{
+  "name": "@continuityos/sample-commerce",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "simulate": "node src/main.ts",
+    "typecheck": "../../node_modules/.bin/tsc --noEmit -p tsconfig.json",
+    "test": "node --test --test-timeout=30000 \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@continuityos/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@continuityos/event-schema": "workspace:*",
+    "ajv": "8.20.0"
+  }
+}

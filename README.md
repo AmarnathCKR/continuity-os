@@ -33,6 +33,8 @@ Then run the API and the console, each in its own terminal, and add demo data:
 make api        # the control API on http://127.0.0.1:8080
 make console    # the web console on http://localhost:3000; use Chrome or Firefox
 make seed       # Acme Retail: alice owns it, bob joined as an engineer, sample-commerce is registered
+make gateway    # the ingestion gateway on http://127.0.0.1:8090
+make simulate   # sample checkouts, sent through a proxy that loses some answers
 ```
 
 Open <http://localhost:3000> and sign in as `alice`, `bob` or `carol`. They share
