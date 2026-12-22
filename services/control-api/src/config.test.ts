@@ -19,6 +19,7 @@ test("every missing setting is reported at once", () => {
     (error: unknown) => {
       assert.ok(error instanceof ConfigError);
       assert.deepEqual(error.settings, [
+        "AGENT_CREDENTIAL_TTL_DAYS",
         "APP_ENV",
         "APP_VERSION",
         "CONTROL_API_BASE_PATH",
@@ -48,6 +49,8 @@ for (const [setting, value] of [
   ["APP_ENV", "production"],
   ["CONTROL_API_PORT", ""],
   ["CONTROL_API_PORT", "70000"],
+  ["AGENT_CREDENTIAL_TTL_DAYS", "0"],
+  ["AGENT_CREDENTIAL_TTL_DAYS", "366"],
   ["CONTROL_API_BASE_PATH", "/api/v1/"],
   ["REQUEST_TIMEOUT_MS", "0"],
   ["OTEL_TRACES_EXPORTER", "otlp"],

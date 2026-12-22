@@ -3,7 +3,8 @@ import { errorResponse } from "./http.ts";
 
 /**
  * Control API operations the browser may call, as in docs/api/openapi.json without the base path.
- * A unit test fails when this list and that document differ. Health checks are not offered.
+ * A unit test fails when this list and that document differ, apart from health checks and
+ * NOT_YET_OFFERED.
  */
 export const ALLOWED_OPERATIONS: readonly string[] = [
   "GET /me",
@@ -29,6 +30,16 @@ export const ALLOWED_OPERATIONS: readonly string[] = [
   "POST /organizations/{organizationId}/environments",
   "GET /organizations/{organizationId}/services",
   "POST /organizations/{organizationId}/services",
+];
+
+/**
+ * Documented operations the console does not offer until it has a page for them. Agent credentials
+ * arrive with theirs in Milestone 2, task 11, which moves them to ALLOWED_OPERATIONS.
+ */
+export const NOT_YET_OFFERED: readonly string[] = [
+  "GET /organizations/{organizationId}/agent-credentials",
+  "POST /organizations/{organizationId}/agent-credentials",
+  "POST /organizations/{organizationId}/agent-credentials/{credentialId}/revoke",
 ];
 
 const UUID = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";

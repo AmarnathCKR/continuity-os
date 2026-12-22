@@ -48,6 +48,8 @@ const configSchema = z.object({
   OIDC_CLIENT_ID: z.string().min(1),
   CURSOR_SIGNING_KEY: z.string().min(32),
   INVITATION_TTL_HOURS: z.coerce.number().int().min(1).max(720),
+  // Set by the server; producers cannot choose a longer life (ADR-0008, section 1).
+  AGENT_CREDENTIAL_TTL_DAYS: z.coerce.number().int().min(1).max(365),
   IDEMPOTENCY_KEY_RETENTION_HOURS: z.coerce.number().int().min(1).max(720),
   // Counted under the organization lock, so parallel requests cannot exceed it (ADR-0004).
   TENANT_MAX_REGISTERED_SERVICES: z.coerce.number().int().min(1).max(10_000),

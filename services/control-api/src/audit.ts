@@ -8,7 +8,7 @@ export interface Actor {
 
 /**
  * Records a change in the same transaction, so neither exists without the other. Record IDs and the
- * names of changed fields only, never their values, which can be personal.
+ * names of changed fields only, never their values, which can be personal or secret.
  */
 export async function recordAudit(
   tx: Tx,
@@ -19,6 +19,8 @@ export async function recordAudit(
     readonly resourceType: string;
     readonly resourceId: string;
     readonly changedFields?: readonly string[];
+    /** IDs of other records the change concerns, such as a credential's environment. */
+    readonly references?: Readonly<Record<string, string | null>>;
   },
 ): Promise<void> {
   await tx
@@ -31,9 +33,10 @@ export async function recordAudit(
       resource_type: event.resourceType,
       resource_id: event.resourceId,
       request_id: actor.requestId,
-      metadata: JSON.stringify(
-        event.changedFields ? { changedFields: event.changedFields } : {},
-      ),
+      metadata: JSON.stringify({
+        ...(event.changedFields && { changedFields: event.changedFields }),
+        ...(event.references && { references: event.references }),
+      }),
     })
     .execute();
 }

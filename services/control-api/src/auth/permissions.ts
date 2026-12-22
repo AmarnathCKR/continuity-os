@@ -7,7 +7,8 @@ export type Permission =
   | "members:manage"
   | "owners:manage"
   | "registry:read"
-  | "registry:write";
+  | "registry:write"
+  | "credentials:manage";
 
 const READ_ALL = [
   "organization:read",
@@ -20,9 +21,10 @@ const MANAGE = [
   "organization:update",
   "members:manage",
   "registry:write",
+  "credentials:manage",
 ] as const satisfies Permission[];
 
-/** The matrix in ADR-0004. Anything not listed is denied. */
+/** The matrix in ADR-0004, extended by ADR-0008. Anything not listed is denied. */
 const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> = {
   owner: new Set([...MANAGE, "owners:manage"]),
   admin: new Set(MANAGE),

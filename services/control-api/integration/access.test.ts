@@ -117,6 +117,22 @@ const ROUTES: Record<string, RouteCase> = {
       };
     },
   },
+  "GET /organizations/{organizationId}/agent-credentials": {
+    permission: "credentials:manage",
+  },
+  "POST /organizations/{organizationId}/agent-credentials": {
+    permission: "credentials:manage",
+    // A fresh environment each time, so repeated calls stay under the per-environment limit.
+    body: ({ environmentId }) => ({ name: "Producer", environmentId }),
+    params: async (id) => ({
+      environmentId: await newEnvironment(id, await newSystem(id)),
+    }),
+  },
+  "POST /organizations/{organizationId}/agent-credentials/{credentialId}/revoke":
+    {
+      permission: "credentials:manage",
+      params: async (id) => ({ credentialId: await newCredential(id) }),
+    },
 };
 
 const ROLES: Role[] = [
@@ -217,6 +233,24 @@ async function newEnvironment(
   return row?.id ?? "";
 }
 
+/** Inserted as the superuser with a random hash: no token exists for it. */
+async function newCredential(organization: string): Promise<string> {
+  const environmentId = await newEnvironment(
+    organization,
+    await newSystem(organization),
+  );
+  const [row] = await api.sql<{ id: string }>(
+    `INSERT INTO agent_credentials
+       (tenant_id, environment_id, name, token_hash, expires_at, created_by)
+     SELECT $1, $2, 'Seeded', encode(sha256(gen_random_uuid()::text::bytea), 'hex'),
+       now() + interval '1 day', user_id
+     FROM memberships WHERE tenant_id = $1 AND role = 'owner' LIMIT 1
+     RETURNING id`,
+    [organization, environmentId],
+  );
+  return row?.id ?? "";
+}
+
 test("every organization route is listed here", () => {
   const documented = Object.entries(api.app.swagger().paths ?? {})
     .filter(([path]) => path.includes("{organizationId}"))
@@ -309,7 +343,8 @@ async function snapshot() {
       (SELECT json_agg(s ORDER BY s.id) FROM systems s WHERE tenant_id = $1),
       (SELECT json_agg(e ORDER BY e.id) FROM environments e WHERE tenant_id = $1),
       (SELECT json_agg(v ORDER BY v.id) FROM services v WHERE tenant_id = $1),
-      (SELECT count(*) FROM service_environments WHERE tenant_id = $1)
+      (SELECT count(*) FROM service_environments WHERE tenant_id = $1),
+      (SELECT json_agg(c ORDER BY c.id) FROM agent_credentials c WHERE tenant_id = $1)
     ) AS data`,
     [organizationId],
   );
