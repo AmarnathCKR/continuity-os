@@ -1,6 +1,6 @@
 # ADR-0011: Fair share leaves room for a newcomer
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Decision owners: Repository owner
 - Related issue/PR: Milestone 2, [task 05c](../planning/milestone-2-event-ingestion.md)

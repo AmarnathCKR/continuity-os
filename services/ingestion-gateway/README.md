@@ -110,6 +110,9 @@ over any of them is refused whole, with 429 and `Retry-After`.
 | `TENANT_INGEST_BYTES_PER_MINUTE` | 32 MiB | Body bytes of one organization |
 | `INGEST_GLOBAL_BYTES_PER_MINUTE` | 64 MiB | Body bytes of the whole gateway |
 
+- **Concurrent requests:** one organization may have a quarter of `INGEST_MAX_CONCURRENT_REQUESTS` running
+  at once, 16 by default. More get 429 before their body is read
+  ([ADR-0012](../../docs/adr/0012-concurrent-requests-per-organization.md)).
 - **Keys:** only the IDs of a verified credential and its organization, so unknown tokens never touch
   them.
 - **Bytes** are taken from `Content-Length` before the body is read. They stay counted once reading

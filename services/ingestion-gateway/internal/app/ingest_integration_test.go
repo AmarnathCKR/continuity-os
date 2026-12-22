@@ -355,7 +355,7 @@ func TestAnEventPostgreSQLCannotStoreRejectsOnlyItself(t *testing.T) {
 // Settings for tests that send much at once: only the behavior under test may refuse a request.
 var roomy = []string{
 	"INGEST_REQUESTS_PER_ADDRESS_PER_MINUTE", "100000", "INGEST_RATE_LIMIT_PER_MINUTE", "100000",
-	"TENANT_INGEST_RATE_PER_MINUTE", "100000", "INGEST_MAX_CONCURRENT_REQUESTS", "128",
+	"TENANT_INGEST_RATE_PER_MINUTE", "100000", "INGEST_MAX_CONCURRENT_REQUESTS", "256",
 	"INGEST_DB_POOL_MAX", "10", "INGEST_REQUEST_TIMEOUT_MS", "20000",
 }
 
@@ -793,5 +793,60 @@ func TestTheLogsHoldNoTokenOrEventContent(t *testing.T) {
 		if strings.Contains(text, value) {
 			t.Errorf("%s was logged", name)
 		}
+	}
+}
+
+// One organization that sends headers and withholds the bodies holds only a quarter of the slots
+// (ADR-0012), so another is still served.
+func TestAnOrganizationThatStallsBodiesCannotHoldEverySlot(t *testing.T) {
+	db := testdb.Get(t)
+	address, _ := startPipeline(t, db, "INGEST_REQUEST_TIMEOUT_MS", "20000", "INGEST_MAX_CONCURRENT_REQUESTS", "8")
+	stalling, other := newProducer(t, db, address, testdb.CredentialOptions{}), newProducer(t, db, address, testdb.CredentialOptions{})
+	// Two may wait for their body. After them, one at a time and more than there are slots, each is answered
+	// at once: whichever of the three it is.
+	const held, sent = 2, 12
+	answers := make(chan string, sent)
+	var conns []net.Conn
+	for i := range sent {
+		conn, err := net.Dial("tcp", address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		conns = append(conns, conn)
+		_, _ = io.WriteString(conn, "POST "+gateway.IngestPath+" HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"+
+			"Authorization: Bearer "+stalling.token+"\r\nContent-Length: 1\r\n\r\n")
+		go func() {
+			raw, _ := io.ReadAll(conn)
+			answers <- string(raw)
+		}()
+		if i < held {
+			continue
+		}
+		select {
+		case raw := <-answers:
+			if !strings.HasPrefix(raw, "HTTP/1.1 429") || !strings.Contains(raw, "Retry-After: 1\r\n") {
+				t.Fatalf("got %q, want 429 with Retry-After", raw)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("more than a quarter of the slots are held")
+		}
+	}
+	if r := other.send(t, event("served", `{}`)); r.Status != http.StatusOK {
+		t.Fatalf("another organization got %d %s", r.Status, r.Raw)
+	}
+	// Hanging up frees the slots.
+	for _, conn := range conns {
+		_ = conn.Close()
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if r := stalling.send(t, event("later", `{}`)); r.Status == http.StatusOK {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the slots were not freed")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

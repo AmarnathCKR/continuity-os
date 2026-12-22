@@ -35,7 +35,9 @@ var (
 	revokedToken = token("r")
 	expiredToken = token("e")
 	readerToken  = token("s")
-	unknownToken = token("u")
+	// Of another organization than the others.
+	secondOrganizationToken = token("t")
+	unknownToken            = token("u")
 )
 
 type fakeStore struct {
@@ -57,11 +59,12 @@ func (f *fakeStore) set(token string, c credential.Credential) {
 
 func newFakeStore() *fakeStore {
 	return &fakeStore{credentials: map[string]credential.Credential{
-		credential.Hash(validToken):   {ID: "cred-valid", TenantID: "tenant-1", EnvironmentID: "env-1", CanWrite: true},
-		credential.Hash(otherToken):   {ID: "cred-other", TenantID: "tenant-1", EnvironmentID: "env-1", CanWrite: true},
-		credential.Hash(revokedToken): {ID: "cred-revoked", TenantID: "tenant-1", CanWrite: true, Revoked: true},
-		credential.Hash(expiredToken): {ID: "cred-expired", TenantID: "tenant-1", CanWrite: true, Expired: true},
-		credential.Hash(readerToken):  {ID: "cred-scope", TenantID: "tenant-1"},
+		credential.Hash(validToken):              {ID: "cred-valid", TenantID: "tenant-1", EnvironmentID: "env-1", CanWrite: true},
+		credential.Hash(otherToken):              {ID: "cred-other", TenantID: "tenant-1", EnvironmentID: "env-1", CanWrite: true},
+		credential.Hash(revokedToken):            {ID: "cred-revoked", TenantID: "tenant-1", CanWrite: true, Revoked: true},
+		credential.Hash(expiredToken):            {ID: "cred-expired", TenantID: "tenant-1", CanWrite: true, Expired: true},
+		credential.Hash(readerToken):             {ID: "cred-scope", TenantID: "tenant-1"},
+		credential.Hash(secondOrganizationToken): {ID: "cred-second", TenantID: "tenant-2", EnvironmentID: "env-2", CanWrite: true},
 	}}
 }
 
@@ -671,9 +674,10 @@ func TestTheConcurrencyCapGives503(t *testing.T) {
 	defer release()
 	var wg sync.WaitGroup
 	var ok atomic.Int32
-	for range 2 {
+	// From two organizations, since one alone may not hold every slot.
+	for _, token := range []string{validToken, secondOrganizationToken} {
 		wg.Go(func() {
-			if status(h, bearer(validToken)) == 200 {
+			if status(h, bearer(token)) == 200 {
 				ok.Add(1)
 			}
 		})
@@ -1012,5 +1016,44 @@ func TestATokenRefusedDuringTheWriteIsRemembered(t *testing.T) {
 	}
 	if len(h.ingester.requests) != 1 {
 		t.Fatalf("the ingester got %d requests, want 1", len(h.ingester.requests))
+	}
+}
+
+// One organization may hold a quarter of the slots, whichever of its credentials it uses. Its next request
+// is refused before the body is read, and another organization is served (ADR-0012).
+func TestOneOrganizationMayHoldAQuarterOfTheSlots(t *testing.T) {
+	block := make(chan struct{})
+	h := newHarness(t, func(c *config.Config, s *stubIngester) {
+		c.MaxConcurrentRequests = 8
+		s.block, s.entered = block, make(chan struct{}, 10)
+	})
+	var wg sync.WaitGroup
+	var release sync.Once
+	defer release.Do(func() { close(block) })
+	enter := func(token string) {
+		t.Helper()
+		wg.Go(func() {
+			if got := status(h, bearer(token)); got != 200 {
+				t.Errorf("a request holding a slot got %d", got)
+			}
+		})
+		select {
+		case <-h.ingester.entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a request did not reach the ingester")
+		}
+	}
+	enter(validToken)
+	enter(otherToken)
+	r := h.post(t, bearer(validToken), nil)
+	expectError(t, r, 429, CodeRateLimited)
+	if r.Header.Get("Retry-After") != "1" || !r.Close {
+		t.Fatalf("Retry-After %q, close %v", r.Header.Get("Retry-After"), r.Close)
+	}
+	enter(secondOrganizationToken)
+	release.Do(func() { close(block) })
+	wg.Wait()
+	if h.post(t, bearer(validToken), nil).StatusCode != 200 {
+		t.Fatal("the organization's slots were not released")
 	}
 }

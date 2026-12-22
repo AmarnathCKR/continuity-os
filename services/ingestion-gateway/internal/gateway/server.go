@@ -78,6 +78,8 @@ type Server struct {
 	// Hashes of well-formed tokens that failed authentication in the last minute, with why.
 	failedTokens *ratelimit.Recent[failedLookup]
 	slots        chan struct{}
+	// Requests running per organization, so none can hold every slot (ADR-0012).
+	organizationSlots *ratelimit.InFlight
 
 	readyMu  sync.Mutex
 	readyAt  time.Time
@@ -107,10 +109,14 @@ func New(opts Options) (*Server, error) {
 		recentTokens: ratelimit.NewRecent[struct{}](time.Minute, ratelimit.MaxKeys, false, now),
 		// A full set of failures evicts one at random, so a flood of new failures cannot keep a
 		// misconfigured producer's repeats from being remembered (ADR-0009).
-		failedTokens: ratelimit.NewRecent[failedLookup](time.Minute, ratelimit.MaxKeys, true, now),
-		slots:        make(chan struct{}, opts.Config.MaxConcurrentRequests),
+		failedTokens:      ratelimit.NewRecent[failedLookup](time.Minute, ratelimit.MaxKeys, true, now),
+		slots:             make(chan struct{}, opts.Config.MaxConcurrentRequests),
+		organizationSlots: ratelimit.NewInFlight(max(1, opts.Config.MaxConcurrentRequests/organizationSlotShare)),
 	}, nil
 }
+
+// organizationSlotShare is how much of the request slots one organization may hold: a quarter.
+const organizationSlotShare = 4
 
 // failedLookup is what is remembered of a failed authentication, so a repeat is logged like the first.
 type failedLookup struct {
@@ -313,6 +319,14 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request, ex *exchange, ad
 		s.authLimit.Give(address, 1)
 	}
 	s.recentTokens.Add(tokenHash, struct{}{})
+
+	// One organization may hold only some of the slots, or it could keep out every other by sending headers
+	// and withholding bodies. Checked before the body is read, by the verified organization.
+	if !s.organizationSlots.Start(found.TenantID) {
+		s.fail(w, ex, rateLimited("organization_concurrency", time.Second))
+		return
+	}
+	defer s.organizationSlots.Done(found.TenantID)
 
 	// 5 to 8: the Ingester. Reading the body is bounded by the request's deadline as well as its
 	// length. If the Ingester refuses before reading all of it, the connection is closed, not drained.
