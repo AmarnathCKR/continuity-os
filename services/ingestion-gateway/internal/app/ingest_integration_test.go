@@ -19,14 +19,14 @@ import (
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/gateway"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 	"github.com/jackc/pgx/v5"
 )
 
 // startPipeline runs the gateway with its real pipeline.
 func startPipeline(t *testing.T, db testdb.DB, overrides ...string) (string, *lockedBuffer) {
 	t.Helper()
-	address, logs, _ := startWithOptions(t, settings(db.IngestURL, overrides...), Options{})
+	address, logs, _ := startWithOptions(t, gatewaySettings(db.IngestURL, overrides...), Options{})
 	return address, logs
 }
 
@@ -737,7 +737,7 @@ func TestADatabaseFailureDuringTheWriteStoresNothing(t *testing.T) {
 
 func TestTheLogsHoldNoTokenOrEventContent(t *testing.T) {
 	db := testdb.Get(t)
-	address, logs, stop := startWithOptions(t, settings(db.IngestURL, "LOG_LEVEL", "trace",
+	address, logs, stop := startWithOptions(t, gatewaySettings(db.IngestURL, "LOG_LEVEL", "trace",
 		"INGEST_REQUEST_TIMEOUT_MS", "1500", "INGEST_MAX_BATCH_EVENTS", "5", "INGEST_RATE_LIMIT_PER_MINUTE", "13"),
 		Options{})
 	p := newProducer(t, db, address, testdb.CredentialOptions{})

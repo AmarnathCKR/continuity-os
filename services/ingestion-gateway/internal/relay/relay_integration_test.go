@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 	"github.com/jackc/pgx/v5"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -509,7 +509,7 @@ func TestTheRelayDoesNotStartWithAnUnsafeSession(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "pw-not-real") {
 				t.Fatalf("got %v, want %q", err, c.want)
 			}
-			var unsafe *database.UnsafeSessionError
+			var unsafe *postgres.UnsafeSessionError
 			if name != "a database that is down" && !errors.As(err, &unsafe) {
 				t.Errorf("%T is not an UnsafeSessionError", err)
 			}

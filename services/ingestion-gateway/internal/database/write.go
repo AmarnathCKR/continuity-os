@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -83,7 +84,7 @@ func (s *Store) LoadScope(ctx context.Context, c credential.Credential) (Scope, 
 		return Scope{}, err
 	}
 	if err != nil {
-		return Scope{}, unavailable("reading the scope", err)
+		return Scope{}, postgres.Unavailable("reading the scope", err)
 	}
 	return scope, nil
 }
@@ -145,7 +146,7 @@ type Stored struct {
 // A revocation in the control API takes the same lock exclusively, so it waits for batches already
 // writing, and later batches wait for it and then find the credential revoked.
 //
-// It returns a *CredentialRefusedError, ErrScopeInactive, or an error wrapping ErrUnavailable.
+// It returns a *CredentialRefusedError, ErrScopeInactive, or an error wrapping postgres.ErrUnavailable.
 func (s *Store) Write(ctx context.Context, b Batch) ([]Stored, error) {
 	var stored []Stored
 	options := pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}
@@ -161,7 +162,7 @@ func (s *Store) Write(ctx context.Context, b Batch) ([]Stored, error) {
 	case errors.As(err, &refused), errors.Is(err, ErrScopeInactive):
 		return nil, err
 	default:
-		return nil, unavailable("writing events", err)
+		return nil, postgres.Unavailable("writing events", err)
 	}
 }
 

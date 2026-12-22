@@ -37,7 +37,8 @@ The gateway refuses to start, and names the reason, when:
   - another secret from `.env`, such as `OIDC_CLIENT_SECRET`;
   - any `PG*` variable that pgx would read in place of what the URL leaves out, such as `PGPASSWORD`.
 
-  The full list is `Forbidden` in [`internal/config/config.go`](internal/config/config.go);
+  The full list is `secrets` in [`settings.go`](../internal/platform/settings/settings.go), which every Go
+  program shares;
 - a setting is missing or invalid. `INGEST_HOST` must be a loopback address: agent tokens are bearer
   tokens and the gateway serves plain HTTP;
 - two limits contradict each other: an event limit above the batch limit, or a per-minute limit smaller
@@ -182,8 +183,8 @@ no dependency: its JSON tokenizer is our own ([ADR-0010](../../docs/adr/0010-gat
     every result, including whole-request messages;
   - fuzz tests, one of which checks that the tokenizer accepts exactly what `encoding/json` accepts. CI
     runs only their seeds; run them longer by hand before changing the parser.
-- **Always run:** `make go-check` runs this package, and `internal/config`, without Go's test cache,
-  because their tests read files outside the Go module, which the cache cannot see change.
+- **Always run:** `make go-check` runs this package without Go's test cache, because its tests read files
+  outside the Go module, which the cache cannot see change.
 
 ```sh
 cd services/ingestion-gateway

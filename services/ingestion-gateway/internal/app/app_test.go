@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/config"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/settings"
 )
 
 func TestRunRefusesAnotherProcesssDatabaseURLBeforeConnecting(t *testing.T) {
@@ -32,7 +33,7 @@ func TestRunRefusesAnotherProcesssDatabaseURLBeforeConnecting(t *testing.T) {
 		Listener: listener,
 		Ready:    func(string) { ready = true },
 	})
-	var cfgErr *config.Error
+	var cfgErr *settings.Error
 	if !errors.As(err, &cfgErr) || !strings.Contains(err.Error(), "WORKER_DATABASE_URL") {
 		t.Fatalf("got %v", err)
 	}

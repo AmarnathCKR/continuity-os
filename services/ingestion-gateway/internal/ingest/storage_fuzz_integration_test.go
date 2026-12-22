@@ -19,7 +19,7 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/envelope"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/gateway"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ingest"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 	"github.com/jackc/pgx/v5"
 )
 

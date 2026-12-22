@@ -16,7 +16,7 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/gateway"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ingest"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 )
 
 // producer is a credential's holder, sending to a running gateway.

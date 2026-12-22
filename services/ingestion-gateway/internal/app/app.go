@@ -15,7 +15,7 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/gateway"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ingest"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/logging"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/logging"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )

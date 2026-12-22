@@ -20,6 +20,7 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/gateway"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -454,7 +455,7 @@ func TestAnInvalidBodyIsRefusedWhole(t *testing.T) {
 
 // Bytes were sent whatever became of the request, so all three byte limits keep them.
 func TestBytesStayChargedOnceTheBodyIsRead(t *testing.T) {
-	unavailable := fmt.Errorf("down: %w", database.ErrUnavailable)
+	unavailable := fmt.Errorf("down: %w", postgres.ErrUnavailable)
 	for _, c := range []struct {
 		name  string
 		setup func(*harness)
@@ -497,7 +498,7 @@ func TestBytesStayChargedOnceTheBodyIsRead(t *testing.T) {
 }
 
 func TestStoreFailures(t *testing.T) {
-	unavailable := fmt.Errorf("the database: %w", database.ErrUnavailable)
+	unavailable := fmt.Errorf("the database: %w", postgres.ErrUnavailable)
 	inactive := fmt.Errorf("the scope: %w", database.ErrScopeInactive)
 	for _, c := range []struct {
 		name              string
@@ -522,7 +523,7 @@ func TestStoreFailures(t *testing.T) {
 				wantError(t, err, c.want.Code, c.want.Cause)
 			} else {
 				var gatewayErr *gateway.Error
-				if !errors.Is(err, database.ErrUnavailable) || errors.As(err, &gatewayErr) {
+				if !errors.Is(err, postgres.ErrUnavailable) || errors.As(err, &gatewayErr) {
 					t.Fatalf("got %v, want the store's own error", err)
 				}
 			}
@@ -744,8 +745,8 @@ func TestMetrics(t *testing.T) {
 	h.store.loadErr = database.ErrScopeInactive
 	_, err := h.send(credB, events(1))
 	wantError(t, err, gateway.CodeScopeInactive, "scope_inactive")
-	h.store.loadErr = fmt.Errorf("down: %w", database.ErrUnavailable)
-	if _, err := h.send(credB, events(1)); !errors.Is(err, database.ErrUnavailable) {
+	h.store.loadErr = fmt.Errorf("down: %w", postgres.ErrUnavailable)
+	if _, err := h.send(credB, events(1)); !errors.Is(err, postgres.ErrUnavailable) {
 		t.Fatalf("got %v, want unavailable", err)
 	}
 

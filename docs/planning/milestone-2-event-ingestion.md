@@ -201,7 +201,10 @@ Areas: Compose `events` profile, `make events-up` and `make events-down`, `servi
 
 ### 10. Event worker
 
-Areas: `services/event-worker`.
+Areas: `services/event-worker`, `services/internal/platform`.
+
+Three pull requests: the Go code that the worker shares with the gateway and relay (10a), the worker (10b), and replay
+(10c).
 
 - **Repeats:** duplicates and redeliveries leave correlation summaries unchanged. Killing the worker
   between its commit and the offset commit changes nothing twice.

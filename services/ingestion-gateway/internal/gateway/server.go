@@ -16,8 +16,8 @@ import (
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/config"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ratelimit"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
 	"go.opentelemetry.io/otel/metric"
 )
 
@@ -45,7 +45,7 @@ type IngestRequest struct {
 
 // Ingester runs the remaining steps of ADR-0007, section 3: credential limits, reading the body,
 // validation and the write transaction. It returns the 200 response body, or an error: an *Error, or
-// one wrapping database.ErrUnavailable for a 503.
+// one wrapping postgres.ErrUnavailable for a 503.
 type Ingester interface {
 	Ingest(ctx context.Context, request IngestRequest) (any, error)
 }
@@ -232,7 +232,7 @@ func (s *Server) ready(w http.ResponseWriter, ex *exchange) {
 	err := s.readyErr
 	s.readyMu.Unlock()
 	if err != nil {
-		ex.dbError = database.Describe(err)
+		ex.dbError = postgres.Describe(err)
 		s.fail(w, ex, failure(CodeUnavailable, "database"))
 		return
 	}
@@ -295,7 +295,7 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request, ex *exchange, ad
 		if !exempt {
 			s.authLimit.Give(address, 1)
 		}
-		ex.dbError = database.Describe(err)
+		ex.dbError = postgres.Describe(err)
 		s.fail(w, ex, failure(CodeUnavailable, "database"))
 		return
 	}
@@ -358,8 +358,8 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request, ex *exchange, ad
 	case r.Context().Err() != nil:
 		// The client hung up while its request ran, which cancels the database work. Not an outage.
 		s.fail(w, ex, failure(CodeUnavailable, "client_closed"))
-	case errors.Is(err, database.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
-		ex.dbError = database.Describe(err)
+	case errors.Is(err, postgres.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
+		ex.dbError = postgres.Describe(err)
 		s.fail(w, ex, failure(CodeUnavailable, "database"))
 	default:
 		s.fail(w, ex, failure(CodeInternal, "ingest"))

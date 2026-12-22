@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 )
 
 // The sample shop sends its checkouts through a proxy that loses answers after the gateway has committed.
 // The database, not the producer, shows that every event is stored exactly once.
 func TestLostAnswersStoreEveryEventOnce(t *testing.T) {
 	db := testdb.Get(t)
-	address, logs, _ := startWithOptions(t, settings(db.IngestURL), Options{})
+	address, logs, _ := startWithOptions(t, gatewaySettings(db.IngestURL), Options{})
 	p := newProducer(t, db, address, testdb.CredentialOptions{})
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

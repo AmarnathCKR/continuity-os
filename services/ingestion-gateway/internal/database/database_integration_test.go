@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 )
 
 func ctx(t *testing.T) context.Context {
@@ -72,7 +73,7 @@ func TestTheStartupChecksRefuseUnsafeSessions(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			err := open(t, c.url(t)).CheckStartup(ctx(t))
-			var unsafe *UnsafeSessionError
+			var unsafe *postgres.UnsafeSessionError
 			if !errors.As(err, &unsafe) {
 				t.Fatalf("got %v, want an UnsafeSessionError", err)
 			}
@@ -99,8 +100,8 @@ func TestEveryConnectionIsChecked(t *testing.T) {
 	db := testdb.Get(t)
 	store := open(t, testdb.WithOptions(t, db.IngestURL, "-c log_parameter_max_length_on_error=-1"))
 	_, err := store.FindCredential(ctx(t), credential.Hash(credential.Prefix+strings.Repeat("a", 43)))
-	var unsafe *UnsafeSessionError
-	if !errors.As(err, &unsafe) || !errors.Is(err, ErrUnavailable) || Describe(err) != "unsafe session" {
+	var unsafe *postgres.UnsafeSessionError
+	if !errors.As(err, &unsafe) || !errors.Is(err, postgres.ErrUnavailable) || postgres.Describe(err) != "unsafe session" {
 		t.Fatalf("got %v, want the session check's refusal", err)
 	}
 }
@@ -152,13 +153,13 @@ func TestFindCredential(t *testing.T) {
 
 func TestAnUnreachableDatabaseIsUnavailable(t *testing.T) {
 	store := open(t, "postgresql://continuityos_ingest:x@127.0.0.1:1/continuityos?connect_timeout=2")
-	if err := store.CheckStartup(ctx(t)); !errors.Is(err, ErrUnavailable) {
+	if err := store.CheckStartup(ctx(t)); !errors.Is(err, postgres.ErrUnavailable) {
 		t.Fatalf("startup: %v", err)
 	}
-	if _, err := store.FindCredential(ctx(t), strings.Repeat("0", 64)); !errors.Is(err, ErrUnavailable) {
+	if _, err := store.FindCredential(ctx(t), strings.Repeat("0", 64)); !errors.Is(err, postgres.ErrUnavailable) {
 		t.Fatalf("lookup: %v", err)
 	}
-	if err := store.Ping(ctx(t)); !errors.Is(err, ErrUnavailable) {
+	if err := store.Ping(ctx(t)); !errors.Is(err, postgres.ErrUnavailable) {
 		t.Fatalf("ping: %v", err)
 	}
 }

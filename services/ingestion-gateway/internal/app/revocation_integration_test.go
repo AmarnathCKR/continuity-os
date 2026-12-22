@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -191,7 +191,7 @@ func (p producer) sibling(t *testing.T) producer {
 // A revocation waits for a batch that is already writing. The batch is accepted, and the next is not.
 func TestARevocationWaitsForABatchBeingWritten(t *testing.T) {
 	db := testdb.Get(t)
-	address, _, _ := startWithOptions(t, settings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "20000"), Options{})
+	address, _, _ := startWithOptions(t, gatewaySettings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "20000"), Options{})
 	p := newProducer(t, db, address, testdb.CredentialOptions{})
 	other := p.sibling(t)
 	observer, blocker := connectAdmin(t, db), connectAdmin(t, db)
@@ -254,7 +254,7 @@ VALUES ($1, $2, $3, $4, $5, 'held', '/checkout', 'order.created', now(), now(), 
 // A batch that passed the first lookup waits for a revocation that has the lock, then sees it.
 func TestABatchWaitsForARevocationAndIsRefused(t *testing.T) {
 	db := testdb.Get(t)
-	address, logs, _ := startWithOptions(t, settings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "20000"), Options{})
+	address, logs, _ := startWithOptions(t, gatewaySettings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "20000"), Options{})
 	p := newProducer(t, db, address, testdb.CredentialOptions{})
 	other := p.sibling(t)
 	observer, revoker := connectAdmin(t, db), connectAdmin(t, db)
@@ -462,7 +462,7 @@ func (s *stream) finish(t *testing.T) {
 func startUnlimited(t *testing.T, db testdb.DB) string {
 	t.Helper()
 	const events, bytes = "1000000", "17179869184"
-	address, _, _ := startWithOptions(t, settings(db.IngestURL,
+	address, _, _ := startWithOptions(t, gatewaySettings(db.IngestURL,
 		"INGEST_REQUESTS_PER_ADDRESS_PER_MINUTE", events, "INGEST_RATE_LIMIT_PER_MINUTE", events,
 		"TENANT_INGEST_RATE_PER_MINUTE", events, "INGEST_BYTES_PER_MINUTE", bytes,
 		"TENANT_INGEST_BYTES_PER_MINUTE", bytes, "INGEST_GLOBAL_BYTES_PER_MINUTE", bytes,
@@ -526,7 +526,7 @@ func TestARevocationDoesNotAffectAnotherCredential(t *testing.T) {
 // A revocation that cannot get the lock in time fails, and never reports a revocation that did not happen.
 func TestARevocationThatTimesOutFailsAndChangesNothing(t *testing.T) {
 	db := testdb.Get(t)
-	address, _, _ := startWithOptions(t, settings(db.IngestURL), Options{})
+	address, _, _ := startWithOptions(t, gatewaySettings(db.IngestURL), Options{})
 	p := newProducer(t, db, address, testdb.CredentialOptions{})
 	holder := connectAdmin(t, db)
 	ctx := raceContext(t)
@@ -554,7 +554,7 @@ func TestARevocationThatTimesOutFailsAndChangesNothing(t *testing.T) {
 // A batch whose time runs out while it waits for the lock gets 503 and stores nothing.
 func TestABatchThatTimesOutWaitingForTheLockStoresNothing(t *testing.T) {
 	db := testdb.Get(t)
-	address, _, _ := startWithOptions(t, settings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "500"), Options{})
+	address, _, _ := startWithOptions(t, gatewaySettings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "500"), Options{})
 	p := newProducer(t, db, address, testdb.CredentialOptions{})
 	holder := connectAdmin(t, db)
 	ctx := raceContext(t)
@@ -580,7 +580,7 @@ func TestABatchThatTimesOutWaitingForTheLockStoresNothing(t *testing.T) {
 // A producer that hangs up while its batch is being written is not reported as a database failure.
 func TestAHangUpDuringTheWriteIsNotADatabaseFailure(t *testing.T) {
 	db := testdb.Get(t)
-	address, logs, _ := startWithOptions(t, settings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "20000"), Options{})
+	address, logs, _ := startWithOptions(t, gatewaySettings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "20000"), Options{})
 	p := newProducer(t, db, address, testdb.CredentialOptions{})
 	observer, holder := connectAdmin(t, db), connectAdmin(t, db)
 	ctx := raceContext(t)
