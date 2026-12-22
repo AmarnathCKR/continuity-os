@@ -8,7 +8,8 @@ export type Permission =
   | "owners:manage"
   | "registry:read"
   | "registry:write"
-  | "credentials:manage";
+  | "credentials:manage"
+  | "events:read";
 
 const READ_ALL = [
   "organization:read",
@@ -16,8 +17,14 @@ const READ_ALL = [
   "registry:read",
 ] as const satisfies Permission[];
 
-const MANAGE = [
+/** Event data is application data, which viewers do not see (ADR-0008, section 4). */
+const READ_EVENTS = [
   ...READ_ALL,
+  "events:read",
+] as const satisfies Permission[];
+
+const MANAGE = [
+  ...READ_EVENTS,
   "organization:update",
   "members:manage",
   "registry:write",
@@ -29,8 +36,8 @@ const ROLE_PERMISSIONS: Readonly<Record<Role, ReadonlySet<Permission>>> = {
   owner: new Set([...MANAGE, "owners:manage"]),
   admin: new Set(MANAGE),
   // Identical for now. The names are reserved for experiments, contracts and recovery.
-  operator: new Set(READ_ALL),
-  engineer: new Set(READ_ALL),
+  operator: new Set(READ_EVENTS),
+  engineer: new Set(READ_EVENTS),
   viewer: new Set(READ_ALL),
   auditor: new Set(["organization:read"]),
 };

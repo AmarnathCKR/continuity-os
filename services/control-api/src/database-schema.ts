@@ -170,6 +170,38 @@ interface AgentCredentialsTable {
   revoked_by: ColumnType<string | null, never, string>;
 }
 
+/**
+ * The control API only reads events and their summaries (ADR-0008, section 5). `data` is left out on
+ * purpose: node-postgres would round its large numbers, so it is read as text (see events.ts).
+ */
+interface EventInboxTable {
+  id: ColumnType<string, never, never>;
+  tenant_id: ColumnType<string, never, never>;
+  system_id: ColumnType<string, never, never>;
+  environment_id: ColumnType<string, never, never>;
+  service_id: ColumnType<string | null, never, never>;
+  credential_id: ColumnType<string, never, never>;
+  type: ColumnType<string, never, never>;
+  event_time: ColumnType<Date, never, never>;
+  received_at: ColumnType<Date, never, never>;
+  clock_skew: ColumnType<boolean, never, never>;
+  correlation_id: ColumnType<string, never, never>;
+  /** The normalized attributes, without `data`. */
+  envelope: ColumnType<Record<string, unknown>, never, never>;
+}
+
+interface CorrelationSummariesTable {
+  tenant_id: ColumnType<string, never, never>;
+  environment_id: ColumnType<string, never, never>;
+  correlation_id: ColumnType<string, never, never>;
+  first_event_time: ColumnType<Date, never, never>;
+  last_event_time: ColumnType<Date, never, never>;
+  /** A bigint, which node-postgres returns as text. */
+  event_count: ColumnType<string, never, never>;
+  latest_record_id: ColumnType<string, never, never>;
+  latest_type: ColumnType<string, never, never>;
+}
+
 export interface Database {
   organizations: OrganizationsTable;
   users: UsersTable;
@@ -182,6 +214,8 @@ export interface Database {
   services: ServicesTable;
   service_environments: ServiceEnvironmentsTable;
   agent_credentials: AgentCredentialsTable;
+  event_inbox: EventInboxTable;
+  correlation_summaries: CorrelationSummariesTable;
   idempotency_keys: IdempotencyKeysTable;
   user_idempotency_keys: UserIdempotencyKeysTable;
 }
