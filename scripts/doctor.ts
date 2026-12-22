@@ -53,8 +53,8 @@ const tools: Tool[] = [
   {
     name: "go",
     command: ["go", "version"],
-    neededFor: "Milestone 2",
-    required: false,
+    neededFor: "the ingestion gateway: brew install go",
+    required: true,
   },
   {
     name: "k6",

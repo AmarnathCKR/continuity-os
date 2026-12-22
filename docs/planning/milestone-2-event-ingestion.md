@@ -129,7 +129,8 @@ Areas: `go.work`, `services/ingestion-gateway` (`cmd/gateway`), `Makefile`, `mak
   - Every limit in ADR-0008 section 3 refuses at its threshold.
   - Random tokens cannot touch credential buckets.
   - Two flooding organizations cannot refuse a third.
-  - A producer with a wrong token cannot lock out a valid one at the same address.
+  - A producer with a wrong token cannot lock out a valid one at the same address
+    ([ADR-0009](../adr/0009-failed-authentication-limit.md)).
   - A request without `Content-Length` gets 411, and an unauthenticated body is never read.
 - **Races:**
   - Parallel sends of one identity give one row.
@@ -249,7 +250,7 @@ Added by the task that first needs them, with placeholders in `.env.example`:
 |---|---|
 | `AGENT_CREDENTIAL_TTL_DAYS` (90) | 03 |
 | `INGEST_DB_PASSWORD`, `RELAY_DB_PASSWORD`, `WORKER_DB_PASSWORD`; `INGEST_DATABASE_URL`, `RELAY_DATABASE_URL`, `WORKER_DATABASE_URL` | 04 |
-| `INGEST_HOST` (127.0.0.1) and `INGEST_PORT` (8090) | 05 |
+| `INGEST_HOST` (127.0.0.1), `INGEST_PORT` (8090) and `INGEST_DB_POOL_MAX` (10) | 05 |
 | `INGEST_REQUESTS_PER_ADDRESS_PER_MINUTE` (600), `INGEST_FAILED_AUTH_PER_ADDRESS_PER_MINUTE` (60), `INGEST_BYTES_PER_MINUTE` (16 MiB), `TENANT_INGEST_BYTES_PER_MINUTE` (32 MiB), `INGEST_GLOBAL_BYTES_PER_MINUTE` (64 MiB), `INGEST_MAX_CONCURRENT_REQUESTS` (64) | 05 |
 | These start being read: `INGEST_MAX_EVENT_BYTES`, `INGEST_MAX_BATCH_EVENTS`, `INGEST_MAX_BATCH_BYTES`, `INGEST_REQUEST_TIMEOUT_MS`, `INGEST_ALLOWED_CLOCK_SKEW_SECONDS`, `INGEST_RATE_LIMIT_PER_MINUTE`, and `TENANT_INGEST_RATE_PER_MINUTE`, whose default becomes 1,800 | 05 |
 | `INGEST_MAX_RETRY_ATTEMPTS` starts being read by the SDK | 07 |

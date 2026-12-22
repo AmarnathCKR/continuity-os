@@ -4,8 +4,8 @@ COMPOSE := docker compose --env-file .env -f infrastructure/compose/compose.yaml
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
 	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
-	console test-console test-browser test-e2e seed \
-	openapi-check lint format typecheck test policy hygiene security check
+	console test-console test-browser test-e2e seed gateway \
+	openapi-check lint format typecheck test go-check policy hygiene security check
 
 help: ## List commands
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-19s %s\n", $$1, $$2}'
@@ -52,6 +52,9 @@ migrate-down: ## Undo the latest database migration
 
 test-integration: ## Run database tests; needs PostgreSQL running
 	$(PNPM) --filter @continuityos/control-api test:integration
+	@# The Go tests get their own migrated database, made and dropped by the control API's harness.
+	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../ingestion-gateway && \
+		go test -race -count=1 -timeout 2m -tags integration ./internal/app/ ./internal/database/'
 
 test-keycloak: ## Check sign-in and tokens against the local Keycloak
 	$(PNPM) --filter @continuityos/control-api test:keycloak
@@ -64,6 +67,9 @@ console: ## Run the web console on http://localhost:3000 and reload on changes
 
 test-console: ## Check console sessions against the local Redis and Keycloak
 	$(PNPM) --filter @continuityos/console test:integration
+
+gateway: ## Run the ingestion gateway on 127.0.0.1:8090 (needs make migrate)
+	@node scripts/gateway.ts
 
 seed: ## Create demo data through the API (needs make api): Acme Retail with alice, bob and sample-commerce
 	$(PNPM) --filter @continuityos/control-api seed
@@ -96,6 +102,13 @@ typecheck: ## Type-check TypeScript
 test: ## Run unit tests
 	$(PNPM) test
 
+go-check: ## Check Go formatting, vet and run Go unit tests with the race detector
+	@cd services/ingestion-gateway && unformatted="$$(gofmt -l .)" && \
+		{ [ -z "$$unformatted" ] || { echo "Not gofmt-formatted: $$unformatted"; exit 1; }; }
+	@# With the integration tag, vet checks every file, tagged or not, in one pass.
+	cd services/ingestion-gateway && go vet -tags integration ./...
+	cd services/ingestion-gateway && go test -race -timeout 2m ./...
+
 policy: ## Check the zero-cost and safety guardrails
 	@node scripts/check-policy.ts
 
@@ -108,4 +121,4 @@ security: ## Scan git history for secrets and audit dependencies
 	gitleaks git --redact --no-banner .
 	$(PNPM) audit
 
-check: hygiene policy lint typecheck test openapi-check ## Run everything that should pass before a push
+check: hygiene policy lint typecheck test go-check openapi-check ## Run everything that should pass before a push
