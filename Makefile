@@ -105,7 +105,8 @@ test: ## Run unit tests
 go-check: ## Check Go formatting, vet and run Go unit tests with the race detector
 	@cd services/ingestion-gateway && unformatted="$$(gofmt -l .)" && \
 		{ [ -z "$$unformatted" ] || { echo "Not gofmt-formatted: $$unformatted"; exit 1; }; }
-	cd services/ingestion-gateway && go vet ./... && go vet -tags integration ./...
+	@# With the integration tag, vet checks every file, tagged or not, in one pass.
+	cd services/ingestion-gateway && go vet -tags integration ./...
 	cd services/ingestion-gateway && go test -race -timeout 2m ./...
 
 policy: ## Check the zero-cost and safety guardrails
