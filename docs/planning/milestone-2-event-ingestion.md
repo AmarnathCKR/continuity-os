@@ -144,7 +144,7 @@ Areas: `go.work`, `services/ingestion-gateway` (`cmd/gateway`), `Makefile`, `mak
   - **05b:** the Go envelope validator, a package with no route (merged in #22). It matches every shared fixture and hash
     vector, and a fuzz test and a differential test against the TypeScript validator check it
     ([ADR-0010](../adr/0010-gateway-json-tokenizer.md));
-  - **05c:** the ingestion route, with credential, organization and gateway limits, the write
+  - **05c:** the ingestion route (merged in #23), with credential, organization and gateway limits, the write
     transaction, the races, the storage fuzz test and metrics.
 - **Risk:** highest security exposure in the milestone. Go must be installed first.
 
@@ -156,6 +156,8 @@ Areas: `go.work`, `services/ingestion-gateway` (`cmd/gateway`), `Makefile`, `mak
 - **Cursors:** cursors that are altered, or reused with another organization or filter, return 400.
 - **Isolation and permissions:** the route test requires a cross-tenant case for every new route. A viewer
   gets 403.
+- **Indexes:** the existing ones serve every filter. With 400,000 events, each took under 1.5 ms (measured
+  on 2026-12-22).
 - **Console notice:** it changes to say operator and engineer are identical, in this task, because this
   is when viewers stop being identical to them.
 
@@ -224,6 +226,9 @@ Pages: agent credentials (11a); event list, event detail and correlation timelin
 - **States and keyboard:** loading, empty, error and permission-denied states exist. Every action works
   by keyboard.
 - **Caching:** cache keys contain the organization ID.
+- **Response size:** the console's proxy refuses API responses over 1 MiB. One accepted event can reach about
+  1.2 MB, because PostgreSQL writes `1e20` as 21 digits, and a page of 100 large events about 1.6 MB. Raise the
+  limit, or read smaller pages, and test it with the largest event.
 
 ### 12. End-to-end journey, seed data and documentation
 

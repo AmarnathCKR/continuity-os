@@ -369,6 +369,63 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events of an organization, newest first by default
+         * @description Sorted by event time, then record ID. `data` is left out: read one event for it. Filters combine, and an ID that does not exist matches nothing.
+         */
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/events/{recordId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One event with its data */
+        get: operations["getEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/correlations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Correlations of an organization, latest event first
+         * @description Summaries are written after ingestion, so they can be behind the events. For a correlation's events, list events with its `correlationId` and `environmentId`, and `order=asc`.
+         */
+        get: operations["listCorrelations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -403,6 +460,109 @@ export type components = {
             createdAt: string;
             revokedAt: string | null;
             revokedBy: string | null;
+        };
+        /** @description An event as CloudEvents 1.0 JSON, without `data`. Every value but the `cos` attributes and the scope comes from the producer: show it as text only. */
+        ListedEventInput: {
+            /** @constant */
+            specversion: "1.0";
+            /** @description The producer's event ID */
+            id: string;
+            source: string;
+            type: string;
+            /** @description As the producer sent it, in any offset */
+            time: string;
+            correlationid: string;
+            datacontenttype?: string;
+            subject?: string;
+            dataschema?: string;
+            causationid?: string;
+            traceparent?: string;
+            tracestate?: string;
+            sequence?: string;
+            /** Format: uuid */
+            tenantid: string;
+            /** Format: uuid */
+            projectid: string;
+            /** Format: uuid */
+            systemid: string;
+            /** Format: uuid */
+            environmentid: string;
+            /** Format: uuid */
+            serviceid?: string;
+            /**
+             * Format: uuid
+             * @description The record ID
+             */
+            cosrecordid: string;
+            /**
+             * Format: date-time
+             * @description When the gateway received it
+             */
+            cosreceivedtime: string;
+            /** @description `time` and the receipt time differ by more than allowed */
+            cosclockskew: boolean;
+        } & {
+            [key: string]: string | boolean | number;
+        };
+        /** @description An event as CloudEvents 1.0 JSON. */
+        EventInput: {
+            /** @constant */
+            specversion: "1.0";
+            /** @description The producer's event ID */
+            id: string;
+            source: string;
+            type: string;
+            /** @description As the producer sent it, in any offset */
+            time: string;
+            correlationid: string;
+            datacontenttype?: string;
+            subject?: string;
+            dataschema?: string;
+            causationid?: string;
+            traceparent?: string;
+            tracestate?: string;
+            sequence?: string;
+            /** Format: uuid */
+            tenantid: string;
+            /** Format: uuid */
+            projectid: string;
+            /** Format: uuid */
+            systemid: string;
+            /** Format: uuid */
+            environmentid: string;
+            /** Format: uuid */
+            serviceid?: string;
+            /**
+             * Format: uuid
+             * @description The record ID
+             */
+            cosrecordid: string;
+            /**
+             * Format: date-time
+             * @description When the gateway received it
+             */
+            cosreceivedtime: string;
+            /** @description `time` and the receipt time differ by more than allowed */
+            cosclockskew: boolean;
+            /** @description Untrusted application data. Numbers are exact, and can be larger or more precise than a JavaScript number. */
+            data: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: string | boolean | number;
+        };
+        CorrelationInput: {
+            /** Format: uuid */
+            environmentId: string;
+            correlationId: string;
+            /** Format: date-time */
+            firstEventTime: string;
+            /** Format: date-time */
+            lastEventTime: string;
+            eventCount: number;
+            latestType: string;
+            /** Format: uuid */
+            latestRecordId: string;
         };
         /** @description An organization and the caller's role in it */
         OrganizationInput: {
@@ -542,6 +702,109 @@ export type components = {
             createdAt: string;
             revokedAt: string | null;
             revokedBy: string | null;
+        };
+        /** @description An event as CloudEvents 1.0 JSON, without `data`. Every value but the `cos` attributes and the scope comes from the producer: show it as text only. */
+        ListedEvent: {
+            /** @constant */
+            specversion: "1.0";
+            /** @description The producer's event ID */
+            id: string;
+            source: string;
+            type: string;
+            /** @description As the producer sent it, in any offset */
+            time: string;
+            correlationid: string;
+            datacontenttype?: string;
+            subject?: string;
+            dataschema?: string;
+            causationid?: string;
+            traceparent?: string;
+            tracestate?: string;
+            sequence?: string;
+            /** Format: uuid */
+            tenantid: string;
+            /** Format: uuid */
+            projectid: string;
+            /** Format: uuid */
+            systemid: string;
+            /** Format: uuid */
+            environmentid: string;
+            /** Format: uuid */
+            serviceid?: string;
+            /**
+             * Format: uuid
+             * @description The record ID
+             */
+            cosrecordid: string;
+            /**
+             * Format: date-time
+             * @description When the gateway received it
+             */
+            cosreceivedtime: string;
+            /** @description `time` and the receipt time differ by more than allowed */
+            cosclockskew: boolean;
+        } & {
+            [key: string]: string | boolean | number;
+        };
+        /** @description An event as CloudEvents 1.0 JSON. */
+        Event: {
+            /** @constant */
+            specversion: "1.0";
+            /** @description The producer's event ID */
+            id: string;
+            source: string;
+            type: string;
+            /** @description As the producer sent it, in any offset */
+            time: string;
+            correlationid: string;
+            datacontenttype?: string;
+            subject?: string;
+            dataschema?: string;
+            causationid?: string;
+            traceparent?: string;
+            tracestate?: string;
+            sequence?: string;
+            /** Format: uuid */
+            tenantid: string;
+            /** Format: uuid */
+            projectid: string;
+            /** Format: uuid */
+            systemid: string;
+            /** Format: uuid */
+            environmentid: string;
+            /** Format: uuid */
+            serviceid?: string;
+            /**
+             * Format: uuid
+             * @description The record ID
+             */
+            cosrecordid: string;
+            /**
+             * Format: date-time
+             * @description When the gateway received it
+             */
+            cosreceivedtime: string;
+            /** @description `time` and the receipt time differ by more than allowed */
+            cosclockskew: boolean;
+            /** @description Untrusted application data. Numbers are exact, and can be larger or more precise than a JavaScript number. */
+            data: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: string | boolean | number;
+        };
+        Correlation: {
+            /** Format: uuid */
+            environmentId: string;
+            correlationId: string;
+            /** Format: date-time */
+            firstEventTime: string;
+            /** Format: date-time */
+            lastEventTime: string;
+            eventCount: number;
+            latestType: string;
+            /** Format: uuid */
+            latestRecordId: string;
         };
         /** @description An organization and the caller's role in it */
         Organization: {
@@ -1727,6 +1990,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentCredential"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listEvents: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                /** @description By event time: use `asc` for a correlation's timeline */
+                order?: "asc" | "desc";
+                environmentId?: string;
+                systemId?: string;
+                serviceId?: string;
+                /** @description The agent credential that accepted the event */
+                credentialId?: string;
+                type?: string;
+                /** @description 1 to 128 characters */
+                correlationId?: string;
+                /** @description Event time in UTC, inclusive */
+                from?: string;
+                /** @description Event time in UTC, exclusive */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ListedEvent"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+                recordId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        event: components["schemas"]["Event"];
+                        /**
+                         * Format: uuid
+                         * @description The agent credential that accepted the event
+                         */
+                        credentialId: string;
+                    };
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listCorrelations: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                environmentId?: string;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Correlation"][];
+                        nextCursor: string | null;
+                    };
                 };
             };
             /** @description Default Response */

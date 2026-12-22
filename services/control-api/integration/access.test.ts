@@ -133,6 +133,14 @@ const ROUTES: Record<string, RouteCase> = {
       permission: "credentials:manage",
       params: async (id) => ({ credentialId: await newCredential(id) }),
     },
+  "GET /organizations/{organizationId}/events": { permission: "events:read" },
+  "GET /organizations/{organizationId}/events/{recordId}": {
+    permission: "events:read",
+    params: async (id) => ({ recordId: await newEvent(id) }),
+  },
+  "GET /organizations/{organizationId}/correlations": {
+    permission: "events:read",
+  },
 };
 
 const ROLES: Role[] = [
@@ -251,6 +259,24 @@ async function newCredential(organization: string): Promise<string> {
   return row?.id ?? "";
 }
 
+async function newEvent(organization: string): Promise<string> {
+  const credentialId = await newCredential(organization);
+  const [row] = await api.sql<{ id: string }>(
+    `INSERT INTO event_inbox (tenant_id, project_id, system_id, environment_id, credential_id, event_id,
+       source, type, event_time, received_at, clock_skew, correlation_id, content_hash, envelope, data)
+     SELECT c.tenant_id, s.project_id, s.id, e.id, c.id, c.id::text, '/s', 't.created', now(), now(), false,
+       'c-1', repeat('0', 64), jsonb_build_object('specversion', '1.0', 'id', c.id, 'source', '/s',
+         'type', 't.created', 'time', '2026-12-22T10:00:00Z', 'correlationid', 'c-1',
+         'tenantid', c.tenant_id, 'projectid', s.project_id, 'systemid', s.id, 'environmentid', e.id), '{}'
+     FROM agent_credentials c
+     JOIN environments e ON e.id = c.environment_id JOIN systems s ON s.id = e.system_id
+     WHERE c.id = $1
+     RETURNING id`,
+    [credentialId],
+  );
+  return row?.id ?? "";
+}
+
 test("every organization route is listed here", () => {
   const documented = Object.entries(api.app.swagger().paths ?? {})
     .filter(([path]) => path.includes("{organizationId}"))
@@ -344,7 +370,8 @@ async function snapshot() {
       (SELECT json_agg(e ORDER BY e.id) FROM environments e WHERE tenant_id = $1),
       (SELECT json_agg(v ORDER BY v.id) FROM services v WHERE tenant_id = $1),
       (SELECT count(*) FROM service_environments WHERE tenant_id = $1),
-      (SELECT json_agg(c ORDER BY c.id) FROM agent_credentials c WHERE tenant_id = $1)
+      (SELECT json_agg(c ORDER BY c.id) FROM agent_credentials c WHERE tenant_id = $1),
+      (SELECT json_agg(e ORDER BY e.id) FROM event_inbox e WHERE tenant_id = $1)
     ) AS data`,
     [organizationId],
   );

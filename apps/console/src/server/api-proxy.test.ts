@@ -53,6 +53,7 @@ describe("isAllowed", () => {
     ["GET", `/organizations/${ID}/members/`],
     ["GET", "/admin"],
     ["POST", `/organizations/${ID}/agent-credentials`],
+    ["GET", `/organizations/${ID}/events/${ID}`],
   ])("%s %s is refused", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);
   });

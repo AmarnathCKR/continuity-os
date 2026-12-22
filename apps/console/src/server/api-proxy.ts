@@ -40,6 +40,9 @@ export const NOT_YET_OFFERED: readonly string[] = [
   "GET /organizations/{organizationId}/agent-credentials",
   "POST /organizations/{organizationId}/agent-credentials",
   "POST /organizations/{organizationId}/agent-credentials/{credentialId}/revoke",
+  "GET /organizations/{organizationId}/events",
+  "GET /organizations/{organizationId}/events/{recordId}",
+  "GET /organizations/{organizationId}/correlations",
 ];
 
 const UUID = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";

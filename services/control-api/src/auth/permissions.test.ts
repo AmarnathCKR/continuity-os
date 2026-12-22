@@ -42,9 +42,6 @@ test("the permission matrix matches ADR-0004", () => {
   assertMatches(roles, rows);
 });
 
-// `events:read` arrives with the events API, Milestone 2 task 06.
-const NOT_YET = new Set(["events:read"]);
-
 test("the permissions ADR-0008 adds match it", () => {
   const { roles, rows } = matrix(
     "0008-agent-credentials-and-ingestion-security.md",
@@ -53,11 +50,5 @@ test("the permissions ADR-0008 adds match it", () => {
     rows.map(([permission]) => permission),
     ["credentials:manage", "events:read"],
   );
-  assertMatches(
-    roles,
-    rows.filter(([permission = ""]) => !NOT_YET.has(permission)),
-  );
-  for (const role of roles)
-    for (const permission of NOT_YET)
-      assert.equal(hasPermission(role, permission as Permission), false);
+  assertMatches(roles, rows);
 });

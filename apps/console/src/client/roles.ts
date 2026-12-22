@@ -27,4 +27,4 @@ export const canChangeMember = (actor: Role, target: Member): boolean =>
 
 /** Shown wherever a role is chosen, as ADR-0004 requires. */
 export const IDENTICAL_ROLES_NOTICE =
-  "Operator, engineer and viewer have the same permissions for now: they can see the organization, its members and its registry. The names are reserved for experiments, contracts and recovery.";
+  "Operator and engineer have the same permissions for now: they can see the organization, its members, its registry and its events. Viewers see the same except events. The names are reserved for experiments, contracts and recovery.";

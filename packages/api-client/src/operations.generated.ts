@@ -113,5 +113,17 @@ export const OPERATIONS = {
   "revokeAgentCredential": {
     "method": "POST",
     "path": "/api/v1/organizations/{organizationId}/agent-credentials/{credentialId}/revoke"
+  },
+  "listEvents": {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organizationId}/events"
+  },
+  "getEvent": {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organizationId}/events/{recordId}"
+  },
+  "listCorrelations": {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organizationId}/correlations"
   }
 } as const;
