@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 )
 
 // The TypeScript SDK and the gateway agree on requests, responses and outcomes. The SDK's own tests use a
 // gateway in memory.
 func TestTheSDKDeliversToTheGateway(t *testing.T) {
 	db := testdb.Get(t)
-	address, _, _ := startWithOptions(t, settings(db.IngestURL), Options{})
+	address, _, _ := startWithOptions(t, gatewaySettings(db.IngestURL), Options{})
 	p := newProducer(t, db, address, testdb.CredentialOptions{})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

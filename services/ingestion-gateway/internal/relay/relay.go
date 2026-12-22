@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/config"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/logging"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/logging"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -87,11 +87,11 @@ func Run(ctx context.Context, opts Options) error {
 
 	conn, err := connect(ctx, cfg.DatabaseURL, cfg.ProduceTimeout)
 	if err != nil {
-		var unsafe *database.UnsafeSessionError
+		var unsafe *postgres.UnsafeSessionError
 		if errors.As(err, &unsafe) {
 			return unsafe
 		}
-		return fmt.Errorf("cannot connect to PostgreSQL (%s). Is it running? See `make infra-up`", database.Describe(err))
+		return fmt.Errorf("cannot connect to PostgreSQL (%s). Is it running? See `make infra-up`", postgres.Describe(err))
 	}
 	r.log.Info("relay started", slog.String("topic", cfg.Topic))
 	retry := backoff{first: r.intervals.FirstBackoff, longest: r.intervals.LongestBackoff}
@@ -101,12 +101,12 @@ func Run(ctx context.Context, opts Options) error {
 		r.metrics.setLeading(false)
 		for err != nil && ctx.Err() == nil {
 			wait := retry.wait()
-			r.log.Warn("the database is unavailable", slog.String("db_error", database.Describe(err)),
+			r.log.Warn("the database is unavailable", slog.String("db_error", postgres.Describe(err)),
 				slog.Int64("retry_in_ms", wait.Milliseconds()))
 			sleep(ctx, wait)
 			conn, err = connect(ctx, cfg.DatabaseURL, cfg.ProduceTimeout)
 			// A role changed while the relay runs is refused, as at startup.
-			var unsafe *database.UnsafeSessionError
+			var unsafe *postgres.UnsafeSessionError
 			if errors.As(err, &unsafe) {
 				return unsafe
 			}

@@ -3,11 +3,10 @@ package relay
 import (
 	"context"
 	"errors"
-	"net"
 	"sync/atomic"
-	"syscall"
 	"time"
 
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/broker"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
@@ -34,34 +33,10 @@ type kafkaPublisher struct {
 	remote *atomic.Bool
 }
 
-// errRemoteBroker means a broker's address is not on this machine.
-var errRemoteBroker = errors.New("the broker is not on this machine")
-
-// loopbackDialer connects to this machine only. The setting names the first broker, but brokers then tell the client
-// which addresses to use, so the check is made where connections are: after the name is resolved, before
-// anything is sent. Messages hold every organization's event attributes, and nothing encrypts them.
-func loopbackDialer(refused *atomic.Bool) Dialer {
-	dialer := &net.Dialer{
-		Timeout: 5 * time.Second,
-		ControlContext: func(_ context.Context, _, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
-				refused.Store(true)
-				return errRemoteBroker
-			}
-			return nil
-		},
-	}
-	return dialer.DialContext
-}
-
-// Dialer opens a connection to a broker.
-type Dialer func(ctx context.Context, network, address string) (net.Conn, error)
-
 // NewKafkaPublisher returns a publisher without connecting. Its producer is idempotent and waits for every
 // in-sync replica, which are franz-go's defaults. It never creates a topic, and connects to
 // this machine only. dial is nil outside tests.
-func NewKafkaPublisher(brokers []string, clientID, topic string, dial Dialer) (Publisher, error) {
+func NewKafkaPublisher(brokers []string, clientID, topic string, dial broker.Dialer) (Publisher, error) {
 	options := []kgo.Opt{
 		kgo.SeedBrokers(brokers...),
 		kgo.ClientID(clientID),
@@ -73,7 +48,7 @@ func NewKafkaPublisher(brokers []string, clientID, topic string, dial Dialer) (P
 	}
 	remote := &atomic.Bool{}
 	if dial == nil {
-		dial = loopbackDialer(remote)
+		dial = broker.LoopbackDialer(remote)
 	}
 	client, err := kgo.NewClient(append(options, kgo.Dialer(dial))...)
 	if err != nil {
@@ -126,7 +101,7 @@ func (p *kafkaPublisher) send(ctx context.Context, messages []Message) []error {
 			if p.remote.Load() {
 				for i, err := range results {
 					if err != nil {
-						results[i] = errRemoteBroker
+						results[i] = broker.ErrRemote
 					}
 				}
 			}
@@ -158,8 +133,8 @@ func describe(err error) string {
 	switch {
 	case errors.As(err, &code):
 		return code.Message
-	case errors.Is(err, errRemoteBroker):
-		return errRemoteBroker.Error()
+	case errors.Is(err, broker.ErrRemote):
+		return broker.ErrRemote.Error()
 	case errors.Is(err, errUnconfirmed), errors.Is(err, context.DeadlineExceeded):
 		return "timed out"
 	default:

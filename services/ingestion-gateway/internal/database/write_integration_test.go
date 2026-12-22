@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -127,7 +128,7 @@ func TestACredentialRefusedBeforeTheWriteStoresNothing(t *testing.T) {
 				t.Fatalf("got %+v, %v; want a CredentialRefusedError for %s", stored, err, c.refusal)
 			}
 			// It is a 401, never a 503 that tells the producer to retry.
-			if errors.Is(err, ErrUnavailable) {
+			if errors.Is(err, postgres.ErrUnavailable) {
 				t.Error("the refusal is also marked unavailable")
 			}
 			w.requireStored(t)
@@ -142,7 +143,7 @@ func TestAScopeArchivedBeforeTheWriteStoresNothing(t *testing.T) {
 			scope := w.loadScope(t)
 			w.db.Exec(t, `UPDATE continuityos.`+table+` SET status = 'archived' WHERE tenant_id = $1`, w.scope.TenantID)
 			stored, err := w.store.Write(ctx(t), w.batch(scope, eventRow("e-1", "")))
-			if !errors.Is(err, ErrScopeInactive) || errors.Is(err, ErrUnavailable) || stored != nil {
+			if !errors.Is(err, ErrScopeInactive) || errors.Is(err, postgres.ErrUnavailable) || stored != nil {
 				t.Fatalf("got %+v, %v; want ErrScopeInactive", stored, err)
 			}
 			w.requireStored(t)
@@ -217,10 +218,10 @@ func TestAnEndedContextIsUnavailableAndStoresNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWriteFixture(t)
 			scope := w.loadScope(t)
-			if stored, err := w.store.Write(ended, w.batch(scope, eventRow("e-1", ""))); !errors.Is(err, ErrUnavailable) || stored != nil {
+			if stored, err := w.store.Write(ended, w.batch(scope, eventRow("e-1", ""))); !errors.Is(err, postgres.ErrUnavailable) || stored != nil {
 				t.Errorf("Write: %+v, %v; want ErrUnavailable", stored, err)
 			}
-			if _, err := w.store.LoadScope(ended, w.credential); !errors.Is(err, ErrUnavailable) {
+			if _, err := w.store.LoadScope(ended, w.credential); !errors.Is(err, postgres.ErrUnavailable) {
 				t.Errorf("LoadScope: %v, want ErrUnavailable", err)
 			}
 			w.requireStored(t)
@@ -274,7 +275,7 @@ SELECT EXISTS (
 		}
 	}
 	cancel()
-	if err := <-result; !errors.Is(err, ErrUnavailable) {
+	if err := <-result; !errors.Is(err, postgres.ErrUnavailable) {
 		t.Fatalf("got %v, want ErrUnavailable", err)
 	}
 	w.requireStored(t)

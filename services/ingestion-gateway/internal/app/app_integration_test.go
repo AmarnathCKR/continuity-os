@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/gateway"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 )
 
 type acceptAll struct{}
@@ -47,7 +47,7 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-func settings(databaseURL string, overrides ...string) func(string) (string, bool) {
+func gatewaySettings(databaseURL string, overrides ...string) func(string) (string, bool) {
 	env := map[string]string{
 		"APP_ENV": "test", "APP_VERSION": "test", "LOG_LEVEL": "debug",
 		"INGEST_HOST": "127.0.0.1", "INGEST_PORT": "8090", "INGEST_DATABASE_URL": databaseURL,
@@ -68,7 +68,7 @@ func settings(databaseURL string, overrides ...string) func(string) (string, boo
 // start runs the gateway until the test ends and returns its address and log.
 func start(t *testing.T, databaseURL string) (string, *lockedBuffer) {
 	t.Helper()
-	address, logs, _ := startWith(t, settings(databaseURL), acceptAll{})
+	address, logs, _ := startWith(t, gatewaySettings(databaseURL), acceptAll{})
 	return address, logs
 }
 
@@ -199,10 +199,10 @@ func TestTheGatewayDoesNotStartWithAnUnsafeRole(t *testing.T) {
 			defer cancel()
 			started := false
 			err = Run(ctx, Options{
-				Lookup: settings(url), Output: io.Discard, Listener: listener,
+				Lookup: gatewaySettings(url), Output: io.Discard, Listener: listener,
 				Ready: func(string) { started = true; cancel() },
 			})
-			var unsafe *database.UnsafeSessionError
+			var unsafe *postgres.UnsafeSessionError
 			if !errors.As(err, &unsafe) || started {
 				t.Fatalf("got %v, started %v", err, started)
 			}
@@ -232,7 +232,7 @@ func TestShutdownLetsRequestsInFlightFinish(t *testing.T) {
 	token := credential.Prefix + testdb.Random(21)[:42] + "Z"
 	db.CreateCredential(t, scope, credential.Hash(token), testdb.CredentialOptions{})
 	ingester := slowIngester{entered: make(chan struct{}, 1), release: make(chan struct{})}
-	address, _, stop := startWith(t, settings(db.IngestURL), ingester)
+	address, _, stop := startWith(t, gatewaySettings(db.IngestURL), ingester)
 
 	status := make(chan int, 1)
 	go func() {
@@ -284,7 +284,7 @@ func TestShutdownClosesRequestsThatOutliveTheirTimeout(t *testing.T) {
 	db.CreateCredential(t, scope, credential.Hash(token), testdb.CredentialOptions{})
 	ingester := stuckIngester{entered: make(chan struct{}, 1), release: make(chan struct{})}
 	defer close(ingester.release)
-	address, _, stop := startWith(t, settings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "500"), ingester)
+	address, _, stop := startWith(t, gatewaySettings(db.IngestURL, "INGEST_REQUEST_TIMEOUT_MS", "500"), ingester)
 
 	clientDone := make(chan error, 1)
 	go func() {

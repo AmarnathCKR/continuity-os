@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/settings"
 )
 
 func validRelayEnv() map[string]string {
@@ -49,7 +51,7 @@ func TestRelaySettingsFileListsExactlyTheNamesRead(t *testing.T) {
 }
 
 func TestTheRelayRefusesEverySecretButItsOwn(t *testing.T) {
-	// The gateway's list is checked against .env.example. The two differ only in each program's own URL.
+	// The two lists differ only in each program's own URL.
 	for _, name := range Forbidden {
 		if name != "RELAY_DATABASE_URL" && !slices.Contains(RelayForbidden, name) {
 			t.Errorf("%s may reach the relay", name)
@@ -84,7 +86,7 @@ func TestLoadRelayNamesInvalidSettings(t *testing.T) {
 			env := validRelayEnv()
 			env[name] = value
 			_, err := LoadRelay(lookupIn(env))
-			var cfgErr *Error
+			var cfgErr *settings.Error
 			if !errors.As(err, &cfgErr) || !slices.Equal(cfgErr.Invalid, []string{name}) {
 				t.Errorf("%s=%q: got %v", name, value, err)
 			}

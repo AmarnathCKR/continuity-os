@@ -5,6 +5,9 @@ COMPOSE := $(COMPOSE_ANY) --profile core
 COMPOSE_EVENTS := $(COMPOSE_ANY) --profile events
 # For commands that concern every container, whichever profile started it.
 COMPOSE_ALL := $(COMPOSE_ANY) --profile core --profile events
+# Every Go module in the repository, as a relative directory. Go refuses one that go.work does not list.
+GO_MODULES = $(or $(patsubst %/go.mod,./%,$(shell git ls-files '*go.mod')),$(error git lists no go.mod))
+GO_PACKAGES = $(addsuffix /...,$(GO_MODULES))
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
 	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
@@ -126,16 +129,16 @@ typecheck: ## Type-check TypeScript
 test: ## Run unit tests
 	$(PNPM) test
 
-go-check: ## Check Go formatting, vet and run Go unit tests with the race detector
-	@cd services/ingestion-gateway && unformatted="$$(gofmt -l .)" && \
+go-check: ## Check formatting, vet and run unit tests with the race detector in every Go module
+	@unformatted="$$(gofmt -l $(GO_MODULES))" && \
 		{ [ -z "$$unformatted" ] || { echo "Not gofmt-formatted: $$unformatted"; exit 1; }; }
 	@# With every tag, vet checks every file, tagged or not, in one pass.
-	cd services/ingestion-gateway && go vet -tags "integration events" ./...
-	@# Two packages read files outside the Go module: config reads .env.example, and envelope reads the
+	go vet -tags "integration events" $(GO_PACKAGES)
+	@# Two packages read files outside their Go module: settings reads .env.example, and envelope reads the
 	@# shared fixtures and runs the TypeScript validator. Go cannot tell when their cached results are
 	@# stale, so they always run.
-	cd services/ingestion-gateway && go test -race -timeout 2m $$(go list ./... | grep -vE '/internal/(config|envelope)$$') && \
-		go test -race -count=1 -timeout 2m ./internal/config/ ./internal/envelope/
+	go test -race -timeout 2m $$(go list $(GO_PACKAGES) | grep -vE '/(platform/settings|internal/envelope)$$')
+	go test -race -count=1 -timeout 2m ./services/internal/platform/settings/ ./services/ingestion-gateway/internal/envelope/
 
 policy: ## Check the zero-cost and safety guardrails
 	@node scripts/check-policy.ts

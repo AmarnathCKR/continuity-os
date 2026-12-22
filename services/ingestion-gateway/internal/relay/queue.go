@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -37,7 +37,7 @@ func connect(ctx context.Context, databaseURL string, produceTimeout time.Durati
 	}
 	least := (produceTimeout + transactionMargin).Milliseconds()
 	most := longestTransaction.Milliseconds()
-	err = database.CheckRole(ctx, conn, Role, database.Setting{
+	err = postgres.CheckRole(ctx, conn, Role, postgres.Setting{
 		Name: "transaction_timeout",
 		Want: fmt.Sprintf("from %d to %d", least, most),
 		Valid: func(value string) bool {

@@ -20,8 +20,8 @@ import (
 
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/config"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ratelimit"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/postgres"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
@@ -75,7 +75,7 @@ func (f *fakeStore) FindCredential(ctx context.Context, hash string) (*credentia
 	f.mu.Unlock()
 	if block {
 		<-ctx.Done()
-		return nil, fmt.Errorf("lookup: %w", database.ErrUnavailable)
+		return nil, fmt.Errorf("lookup: %w", postgres.ErrUnavailable)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -517,7 +517,7 @@ func TestSuccessfulAuthenticationsDoNotCountAsFailures(t *testing.T) {
 		}
 	}
 	h.store.mu.Lock()
-	h.store.err = fmt.Errorf("down: %w", database.ErrUnavailable)
+	h.store.err = fmt.Errorf("down: %w", postgres.ErrUnavailable)
 	h.store.mu.Unlock()
 	expectError(t, h.post(t, bearer(otherToken), nil), 503, CodeUnavailable)
 	h.store.mu.Lock()
@@ -630,7 +630,7 @@ func TestARevokedCredentialLosesItsExemption(t *testing.T) {
 
 func TestADatabaseOutageGives503AndNeverAcceptance(t *testing.T) {
 	h := newHarness(t, nil)
-	h.store.err = fmt.Errorf("finding a credential: %w", database.ErrUnavailable)
+	h.store.err = fmt.Errorf("finding a credential: %w", postgres.ErrUnavailable)
 	expectError(t, h.post(t, bearer(validToken), nil), 503, CodeUnavailable)
 	if len(h.ingester.requests) != 0 {
 		t.Fatal("the ingester ran")
@@ -643,7 +643,7 @@ func TestIngesterErrors(t *testing.T) {
 		status int
 		code   Code
 	}{
-		{fmt.Errorf("insert: %w", database.ErrUnavailable), 503, CodeUnavailable},
+		{fmt.Errorf("insert: %w", postgres.ErrUnavailable), 503, CodeUnavailable},
 		{context.DeadlineExceeded, 503, CodeUnavailable},
 		{&Error{Code: CodeRateLimited, Cause: "credential_limit", RetryAfter: 1500 * time.Millisecond}, 429, CodeRateLimited},
 		{errors.New("unexpected"), 500, CodeInternal},
@@ -750,7 +750,7 @@ func TestRoutes(t *testing.T) {
 		}
 	}
 	h.store.mu.Lock()
-	h.store.pingErr = &database.UnsafeSessionError{Problems: []string{"x"}}
+	h.store.pingErr = &postgres.UnsafeSessionError{Problems: []string{"x"}}
 	h.store.mu.Unlock()
 	h.clock.Advance(time.Second)
 	expectError(t, get("/health/ready"), 503, CodeUnavailable)

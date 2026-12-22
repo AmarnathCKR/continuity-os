@@ -1,4 +1,4 @@
-// Package logging makes the structured logger that every program of this module uses.
+// Package logging makes the structured logger that every Go program uses.
 package logging
 
 import (

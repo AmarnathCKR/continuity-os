@@ -4,11 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/broker"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/twmb/franz-go/pkg/kerr"
 )
@@ -114,33 +113,9 @@ func TestBackoffDoublesToItsLimitAndResets(t *testing.T) {
 }
 
 // Brokers tell the client which addresses to use, so every connection is checked, not only the setting. The
-// address is reserved for documentation, and nothing is sent to it.
-func TestNoConnectionLeavesThisMachine(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	var refused atomic.Bool
-	dial := loopbackDialer(&refused)
-	for _, address := range []string{"192.0.2.1:9092", "[2001:db8::1]:9092"} {
-		if _, err := dial(ctx, "tcp", address); !errors.Is(err, errRemoteBroker) {
-			t.Errorf("%s: got %v", address, err)
-		}
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
-	for _, host := range []string{"127.0.0.1", "localhost"} {
-		conn, err := dial(ctx, "tcp", net.JoinHostPort(host, port))
-		if err != nil {
-			t.Errorf("%s: %v", host, err)
-			continue
-		}
-		_ = conn.Close()
-	}
-
-	// The publisher uses it, and its messages stay unconfirmed, which is an outage: no row is parked or deleted.
+// address is reserved for documentation, and nothing is sent to it. Its messages stay unconfirmed, which is an
+// outage: no row is parked or deleted.
+func TestThePublisherNeverLeavesThisMachine(t *testing.T) {
 	p, err := NewKafkaPublisher([]string{"192.0.2.1:9092"}, "test", "test", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +124,7 @@ func TestNoConnectionLeavesThisMachine(t *testing.T) {
 	short, stop := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer stop()
 	for _, err := range p.Publish(short, []Message{{RecordID: "1", Value: []byte("{}")}, {RecordID: "2", Value: []byte("{}")}}) {
-		if !errors.Is(err, errRemoteBroker) || describe(err) != "the broker is not on this machine" {
+		if !errors.Is(err, broker.ErrRemote) || describe(err) != "the broker is not on this machine" {
 			t.Errorf("got %v", err)
 		}
 	}

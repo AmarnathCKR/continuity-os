@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/testdb"
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/testdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -29,7 +29,7 @@ import (
 // These tests need the Kafka of `make events-up`. `make test-events` runs them; CI does not (ADR-0007, section 10).
 // Each uses a topic of its own, which it deletes.
 
-func broker() string {
+func brokerAddress() string {
 	if address := os.Getenv("TEST_KAFKA_BROKER"); address != "" {
 		return address
 	}
@@ -38,7 +38,7 @@ func broker() string {
 
 func admin(t *testing.T) *kgo.Client {
 	t.Helper()
-	client, err := kgo.NewClient(kgo.SeedBrokers(broker()))
+	client, err := kgo.NewClient(kgo.SeedBrokers(brokerAddress()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func admin(t *testing.T) *kgo.Client {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := client.Ping(ctx); err != nil {
-		t.Fatalf("Kafka does not answer at %s: run `make events-up`: %v", broker(), err)
+		t.Fatalf("Kafka does not answer at %s: run `make events-up`: %v", brokerAddress(), err)
 	}
 	return client
 }
@@ -94,7 +94,7 @@ type consumer struct {
 
 func consume(t *testing.T, topic string) *consumer {
 	t.Helper()
-	client, err := kgo.NewClient(kgo.SeedBrokers(broker()), kgo.ConsumeTopics(topic),
+	client, err := kgo.NewClient(kgo.SeedBrokers(brokerAddress()), kgo.ConsumeTopics(topic),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 	if err != nil {
 		t.Fatal(err)
@@ -171,7 +171,7 @@ func startProcess(t *testing.T, databaseURL, topic string) *relayProcess {
 		t.Fatal(err)
 	}
 	p := &relayProcess{cmd: exec.Command(path), logs: &buffer{}}
-	lookup := relaySettings(databaseURL, "KAFKA_BROKERS", broker(), "KAFKA_TOPIC_EVENTS", topic)
+	lookup := relaySettings(databaseURL, "KAFKA_BROKERS", brokerAddress(), "KAFKA_TOPIC_EVENTS", topic)
 	for _, name := range []string{"APP_ENV", "APP_VERSION", "LOG_LEVEL", "RELAY_DATABASE_URL", "RELAY_BATCH_SIZE",
 		"RELAY_POLL_INTERVAL_MS", "RELAY_PRODUCE_TIMEOUT_MS", "RELAY_MAX_ATTEMPTS", "KAFKA_BROKERS", "KAFKA_CLIENT_ID",
 		"KAFKA_TOPIC_EVENTS", "KAFKA_ACKS", "KAFKA_AUTO_CREATE_TOPICS"} {
@@ -312,7 +312,7 @@ func TestKafkaOutageLosesAndParksNothing(t *testing.T) {
 	a := newTenant(t, db)
 	n := &network{}
 	r := startRelay(t, relaySettings(db.RelayURL, "RELAY_PRODUCE_TIMEOUT_MS", "300"), func() (Publisher, error) {
-		return NewKafkaPublisher([]string{broker()}, "test", topic, n.dial)
+		return NewKafkaPublisher([]string{brokerAddress()}, "test", topic, n.dial)
 	})
 	stored := []string{a.store(t, ordinary, "x")}
 	eventually(t, "the first event", func() bool { return maps.Equal(c.counts(), once(stored)) })
@@ -383,7 +383,7 @@ func TestKafkaWithoutTheTopicParksNothing(t *testing.T) {
 	id := newTenant(t, db).store(t, ordinary, "x")
 	topic := "continuityos-test-missing-" + testdb.Random(6)
 	r := startRelay(t, relaySettings(db.RelayURL, "RELAY_PRODUCE_TIMEOUT_MS", "500"), func() (Publisher, error) {
-		return NewKafkaPublisher([]string{broker()}, "test", topic, nil)
+		return NewKafkaPublisher([]string{brokerAddress()}, "test", topic, nil)
 	})
 	eventually(t, "several failed claims", func() bool {
 		return strings.Count(r.logs.String(), "Kafka is unavailable") >= 6

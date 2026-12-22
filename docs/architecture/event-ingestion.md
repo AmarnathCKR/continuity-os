@@ -57,6 +57,9 @@ changing the result.
 | Event worker | Processed-message records, correlation summaries, attempt counts | Summaries fall behind; events stay visible |
 | Control API | Agent credentials; reading events and summaries | Console pages fail; ingestion continues |
 
+The Go programs share one library, [`services/internal/platform`](../../services/internal/platform/README.md): settings,
+logging, the database role check and the loopback-only Kafka connection. They do not share message formats.
+
 ## Where to find each rule
 
 | Topic | Location |

@@ -1,14 +1,13 @@
 package config
 
 import (
-	"bufio"
 	"errors"
-	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AmarnathCKR/continuity-os/services/internal/platform/settings"
 )
 
 func validEnv() map[string]string {
@@ -87,6 +86,16 @@ func TestSettingsFileListsExactlyTheNamesRead(t *testing.T) {
 	}
 }
 
+// The shared list is checked against .env.example. Each program must refuse all of it but its own URL.
+func TestEachProgramForbidsTheWholeSharedList(t *testing.T) {
+	if !slices.Equal(Forbidden, settings.AllSecretsBut("INGEST_DATABASE_URL")) {
+		t.Errorf("the gateway forbids %v", Forbidden)
+	}
+	if !slices.Equal(RelayForbidden, settings.AllSecretsBut("RELAY_DATABASE_URL")) {
+		t.Errorf("the relay forbids %v", RelayForbidden)
+	}
+}
+
 func TestLoadRefusesAnotherProcesssCredentials(t *testing.T) {
 	for _, name := range Forbidden {
 		t.Run(name, func(t *testing.T) {
@@ -94,7 +103,7 @@ func TestLoadRefusesAnotherProcesssCredentials(t *testing.T) {
 			// Present but empty still counts: the process was started with the wrong environment.
 			env[name] = ""
 			_, err := Load(lookupIn(env))
-			var cfgErr *Error
+			var cfgErr *settings.Error
 			if !errors.As(err, &cfgErr) || !slices.Equal(cfgErr.Forbidden, []string{name}) {
 				t.Fatalf("got %v", err)
 			}
@@ -133,7 +142,7 @@ func TestLoadNamesInvalidSettingsWithoutTheirValues(t *testing.T) {
 			env := validEnv()
 			env[name] = value
 			_, err := Load(lookupIn(env))
-			var cfgErr *Error
+			var cfgErr *settings.Error
 			if !errors.As(err, &cfgErr) || !slices.Equal(cfgErr.Invalid, []string{name}) {
 				t.Errorf("%s=%q: got %v", name, value, err)
 				continue
@@ -157,7 +166,7 @@ func TestAnEventCannotBeLargerThanItsBatch(t *testing.T) {
 	env["INGEST_MAX_BATCH_BYTES"] = "200000"
 	env["INGEST_BYTES_PER_MINUTE"] = "200000"
 	_, err := Load(lookupIn(env))
-	var cfgErr *Error
+	var cfgErr *settings.Error
 	if !errors.As(err, &cfgErr) || !slices.Equal(cfgErr.Invalid, []string{"INGEST_MAX_EVENT_BYTES"}) {
 		t.Fatalf("got %v", err)
 	}
@@ -195,41 +204,5 @@ func TestStringLeavesOutTheDatabaseURL(t *testing.T) {
 	}
 	if strings.Contains(cfg.String(), "pw-not-real") {
 		t.Fatal("String() shows the database password")
-	}
-}
-
-// Every credential in .env.example that is not the gateway's own must be refused, so a new secret added
-// there cannot reach the gateway unnoticed.
-func TestEverySecretInTheEnvTemplateIsForbidden(t *testing.T) {
-	file, err := os.Open("../../../../.env.example")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	secret := regexp.MustCompile(`(PASSWORD|SECRET|_KEY|_TOKEN|DATABASE_URL|MIGRATOR_URL)$`)
-	scanner := bufio.NewScanner(file)
-	found := 0
-	for scanner.Scan() {
-		name, _, ok := strings.Cut(scanner.Text(), "=")
-		if !ok || strings.HasPrefix(name, "#") || !secret.MatchString(name) || slices.Contains(Keys(), name) {
-			continue
-		}
-		found++
-		if !slices.Contains(Forbidden, name) {
-			t.Errorf("%s is in .env.example but not forbidden", name)
-		}
-	}
-	if found < 10 {
-		t.Fatalf("found only %d secrets; is the template being read?", found)
-	}
-}
-
-// pgx reads these in place of anything the URL leaves out, including a password file and options.
-func TestThePostgreSQLVariablesPgxReadsAreForbidden(t *testing.T) {
-	for _, name := range []string{"PGPASSWORD", "PGPASSFILE", "PGSERVICE", "PGSERVICEFILE", "PGUSER",
-		"PGHOST", "PGDATABASE", "PGOPTIONS", "PGSSLMODE", "PGTARGETSESSIONATTRS"} {
-		if !slices.Contains(Forbidden, name) {
-			t.Errorf("%s is not forbidden", name)
-		}
 	}
 }

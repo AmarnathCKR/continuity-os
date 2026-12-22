@@ -1,3 +1,6 @@
 go 1.27.5
 
-use ./services/ingestion-gateway
+use (
+	./services/ingestion-gateway
+	./services/internal/platform
+)

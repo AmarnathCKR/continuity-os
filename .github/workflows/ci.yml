@@ -59,12 +59,12 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
 
-      # The version comes from go.mod. Module downloads are cached by go.sum.
+      # Downloads and builds are cached under a key made from every Go module's go.sum.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: services/ingestion-gateway/go.mod
-          cache-dependency-path: services/ingestion-gateway/go.sum
+          go-version-file: go.work
+          cache-dependency-path: services/**/go.sum
 
       # Downloads and starts PostgreSQL while the next two steps run. The database step waits for it.
       - name: Start PostgreSQL in the background
@@ -94,8 +94,8 @@ jobs:
           make test-integration
 
 # IMPORTANT:
-# - This workflow covers repository hygiene, the Node.js packages, the Go ingestion gateway (gofmt, vet, race-enabled
-#   unit tests) and database integration tests for both. Add Python tests and builds as those manifests are created;
+# - This workflow covers repository hygiene, the Node.js packages, every Go module (gofmt, vet, race-enabled unit
+#   tests) and database integration tests for both. Add Python tests and builds as those manifests are created;
 #   do not pretend these jobs are a full CI suite.
 # - Keep only standard GitHub-hosted runners. They are free without limit for public repositories. While
 #   this repository is private, runs use the account's free monthly minutes, so keep jobs few and short.
