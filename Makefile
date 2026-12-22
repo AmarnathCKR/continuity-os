@@ -54,7 +54,7 @@ test-integration: ## Run database tests; needs PostgreSQL running
 	$(PNPM) --filter @continuityos/control-api test:integration
 	@# The Go tests get their own migrated database, made and dropped by the control API's harness.
 	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../ingestion-gateway && \
-		go test -race -count=1 -timeout 2m -tags integration ./internal/app/ ./internal/database/'
+		go test -race -count=1 -timeout 2m -tags integration ./internal/app/ ./internal/database/ ./internal/ingest/'
 
 test-keycloak: ## Check sign-in and tokens against the local Keycloak
 	$(PNPM) --filter @continuityos/control-api test:keycloak

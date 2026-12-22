@@ -1,6 +1,7 @@
 # Event ingestion architecture
 
-**Accepted design, not built yet.** Nothing on this page exists yet. It describes the Milestone 2 design in
+**Partly built.** The ingestion gateway, its tables and agent credentials exist. The relay, Kafka, the event
+worker, the SDK and the event explorer do not yet. This page describes the Milestone 2 design in
 [ADR-0006](../adr/0006-event-envelope.md),
 [ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md) and
 [ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md). The
@@ -30,7 +31,9 @@ sequenceDiagram
   G->>G: Address limits, HTTP limits, token format
   G->>D: Find credential by token hash (no lock)
   Note over G,D: Unknown, expired or revoked: 401
-  G->>G: Credential, organization and gateway limits; validate every event
+  G->>G: Credential, organization and gateway limits; read the body
+  G->>D: Read the credential's scope
+  G->>G: Validate every event
   G->>D: BEGIN, shared advisory lock on the credential, read it again
   G->>D: Set tenant, check scope, insert new events and queue rows
   G->>D: Read stored hashes of identities that already existed

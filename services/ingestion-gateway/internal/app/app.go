@@ -14,6 +14,9 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/config"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/gateway"
+	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ingest"
+	"go.opentelemetry.io/otel/metric"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // HTTP server limits (ADR-0008, section 3).
@@ -38,8 +41,11 @@ type Options struct {
 	Output io.Writer
 	// Optional. Listen here instead of on INGEST_HOST and INGEST_PORT.
 	Listener net.Listener
-	// Nil serves no ingestion route.
+	// Optional. Replaces the ingestion pipeline, for tests of the HTTP layer.
 	Ingester gateway.Ingester
+	// Optional. Records the gateway's metrics; tests read them through an in-memory reader. Without
+	// one, a meter provider with no reader is used, so nothing is exported (ADR-0007, section 1).
+	MeterProvider metric.MeterProvider
 	// Optional. Called with the address once the gateway accepts connections.
 	Ready func(address string)
 }
@@ -73,18 +79,36 @@ func Run(ctx context.Context, opts Options) error {
 			return fmt.Errorf("cannot listen: %w", err)
 		}
 	}
-	handler := gateway.New(gateway.Options{
+	provider := opts.MeterProvider
+	if provider == nil {
+		provider = sdkmetric.NewMeterProvider()
+	}
+	meter := provider.Meter("continuityos/ingestion-gateway")
+	ingester := opts.Ingester
+	if ingester == nil {
+		ingester, err = ingest.New(ingest.Options{Config: cfg, Store: store, Meter: meter})
+		if err != nil {
+			return fmt.Errorf("cannot create the metrics: %w", err)
+		}
+	}
+	handler, err := gateway.New(gateway.Options{
 		Config:   cfg,
 		Store:    store,
-		Ingester: opts.Ingester,
+		Ingester: ingester,
 		Logger:   logger,
+		Meter:    meter,
 	})
+	if err != nil {
+		return fmt.Errorf("cannot create the metrics: %w", err)
+	}
 	// Requests do not inherit ctx, so a shutdown lets batches in flight finish.
 	server := newHTTPServer(cfg, handler, logger, time.Now)
 
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
-	logger.Info("gateway started", slog.String("address", listener.Addr().String()))
+	logger.Info("gateway started", slog.String("address", listener.Addr().String()),
+		// What requests in flight can allocate at most; size the process for it.
+		slog.Int64("memory_budget_mib", cfg.MemoryBudget()>>20))
 	if opts.Ready != nil {
 		opts.Ready(listener.Addr().String())
 	}
@@ -118,7 +142,8 @@ func newHTTPServer(cfg config.Config, handler http.Handler, logger *slog.Logger,
 	}
 	return &http.Server{
 		ConnState:         guard.track,
-		Handler:           handler,
+		ConnContext:       func(ctx context.Context, c net.Conn) context.Context { return context.WithValue(ctx, connKey{}, c) },
+		Handler:           guard.release(handler),
 		MaxHeaderBytes:    maxHeaderBytes,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readHeaderTimeout + cfg.RequestTimeout,
@@ -158,8 +183,9 @@ func level(name string) slog.Level {
 }
 
 // connectionGuard caps open connections. A connection beyond the cap closes the oldest one that is not
-// serving a request: idle keep-alive connections and connections that have sent no request yet. So
-// connections that send nothing cannot keep producers or health checks out, and Accept never waits.
+// serving a request: idle keep-alive connections, connections that have sent no request yet, and
+// connections already answered. So none of them can keep producers or health checks out, and Accept
+// never waits.
 type connectionGuard struct {
 	mu    sync.Mutex
 	max   int
@@ -170,6 +196,33 @@ type connectionGuard struct {
 type connection struct {
 	active bool
 	since  time.Time
+}
+
+// connKey is the request context's key for its connection.
+type connKey struct{}
+
+// release marks a connection as waiting once its request has been answered. net/http keeps one whose body
+// was not read open for half a second after the answer, still in StateActive, so a flood of refused
+// requests would otherwise fill the cap with connections that serve nothing.
+func (g *connectionGuard) release(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answered := false
+		defer func() {
+			// Sent first, so closing the connection early cannot lose the answer in net/http's buffer. Not
+			// after a panic: flushing an aborted request would send an empty 200.
+			if answered {
+				_ = http.NewResponseController(w).Flush()
+			}
+			c, _ := r.Context().Value(connKey{}).(net.Conn)
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			if info := g.conns[c]; info != nil {
+				info.active, info.since = false, g.now()
+			}
+		}()
+		next.ServeHTTP(w, r)
+		answered = true
+	})
 }
 
 func (g *connectionGuard) track(c net.Conn, state http.ConnState) {

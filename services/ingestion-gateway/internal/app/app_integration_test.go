@@ -54,6 +54,10 @@ func settings(databaseURL string, overrides ...string) func(string) (string, boo
 		"INGEST_DB_POOL_MAX": "4", "INGEST_REQUEST_TIMEOUT_MS": "5000", "INGEST_MAX_BATCH_BYTES": "1048576",
 		"INGEST_REQUESTS_PER_ADDRESS_PER_MINUTE": "600", "INGEST_FAILED_AUTH_PER_ADDRESS_PER_MINUTE": "60",
 		"INGEST_MAX_CONCURRENT_REQUESTS": "8",
+		"INGEST_MAX_EVENT_BYTES":         "262144", "INGEST_MAX_BATCH_EVENTS": "100",
+		"INGEST_ALLOWED_CLOCK_SKEW_SECONDS": "300", "INGEST_RATE_LIMIT_PER_MINUTE": "600",
+		"INGEST_BYTES_PER_MINUTE": "16777216", "TENANT_INGEST_RATE_PER_MINUTE": "1800",
+		"TENANT_INGEST_BYTES_PER_MINUTE": "33554432", "INGEST_GLOBAL_BYTES_PER_MINUTE": "67108864",
 	}
 	for i := 0; i+1 < len(overrides); i += 2 {
 		env[overrides[i]] = overrides[i+1]
@@ -71,6 +75,12 @@ func start(t *testing.T, databaseURL string) (string, *lockedBuffer) {
 // startWith also returns a function that stops the gateway and waits for Run to return.
 func startWith(t *testing.T, lookup func(string) (string, bool), ingester gateway.Ingester) (string, *lockedBuffer, func() error) {
 	t.Helper()
+	return startWithOptions(t, lookup, Options{Ingester: ingester})
+}
+
+// startWithOptions starts the gateway with base's ingester and meter provider.
+func startWithOptions(t *testing.T, lookup func(string) (string, bool), base Options) (string, *lockedBuffer, func() error) {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -80,10 +90,9 @@ func startWith(t *testing.T, lookup func(string) (string, bool), ingester gatewa
 	ready := make(chan string, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, Options{
-			Lookup: lookup, Output: logs, Listener: listener, Ingester: ingester,
-			Ready: func(address string) { ready <- address },
-		})
+		base.Lookup, base.Output, base.Listener = lookup, logs, listener
+		base.Ready = func(address string) { ready <- address }
+		done <- Run(ctx, base)
 	}()
 	// stop runs once; the test and its cleanup may both call it.
 	var once sync.Once

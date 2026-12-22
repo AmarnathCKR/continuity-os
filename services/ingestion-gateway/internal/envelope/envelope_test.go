@@ -168,8 +168,9 @@ func TestAnOversizedEventIsRejectedWithoutATree(t *testing.T) {
 // Validating an event near the size limit allocates a bounded multiple of its size, whatever its shape
 // (ADR-0010): one tree node per value, allocated once, each escaped member name decoded once, and nothing
 // per member of the top level beyond what the checks read. Each shape fills a whole 256 KiB event.
-// Measured on 2026-12-22: at most 16.7 times, or 18.4 under -race, which make go-check uses. The bound
-// leaves room for that and for other Go releases.
+// Measured on 2026-12-22: at most 16.7 times, or 18.4 under -race, which make go-check uses. Task 05c
+// added the stored copy of data: 17.7 times, or 19.4 under -race. The bound leaves room for that and for
+// other Go releases.
 func TestEventsOfEveryShapeCostABoundedMultipleOfTheirSize(t *testing.T) {
 	head := `{"specversion":"1.0","id":"e1","source":"/s","type":"t.created","time":"2026-12-21T11:59:30Z",` +
 		`"correlationid":"c1","data":`
@@ -488,5 +489,54 @@ func TestATooLongEventsListCostsLittle(t *testing.T) {
 	}
 	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 64<<10 {
 		t.Fatalf("allocated %d bytes", allocated)
+	}
+}
+
+// What is stored follows ADR-0006, section 4: payload becomes data, an integer sequence becomes its padded
+// string, the scope comes from the credential, the credential's service fills a missing serviceid, and
+// the stored attributes never hold data.
+func TestStoredFormIsNormalized(t *testing.T) {
+	in := testContext
+	in.Scope.ServiceID = "0194f1a2-0000-7000-8000-0000000000b5"
+	event := `{"specversion":"1.0","id":"e1","source":"/s","type":"t.created","time":"2026-12-21T11:59:30+01:00",` +
+		`"correlationid":"c1","causationid":"k1","sequence":7,"tenantid":"0194f1a2-0000-7000-8000-0000000000a1",` +
+		`"traceparent":"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01","ext":true,` +
+		`"payload":{"b":1.50,"a":"x"}}`
+	results, err := ValidateRequest(request(event), in)
+	if err != nil || results[0].Status != Valid {
+		t.Fatalf("got %+v, %v", results, err)
+	}
+	e := results[0].Event
+	if string(e.Data) != `{"a":"x","b":1.50}` {
+		t.Errorf("data %s", e.Data)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal(e.Attributes, &stored); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"specversion": "1.0", "id": "e1", "source": "/s", "type": "t.created",
+		"time": "2026-12-21T11:59:30+01:00", "correlationid": "c1", "causationid": "k1",
+		"sequence": "0000000007", "ext": true,
+		"traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+		"tenantid":    in.Scope.TenantID, "projectid": in.Scope.ProjectID,
+		"systemid": in.Scope.SystemID, "environmentid": in.Scope.EnvironmentID,
+		"serviceid": in.Scope.ServiceID,
+	}
+	if len(stored) != len(want) {
+		t.Errorf("stored %v", stored)
+	}
+	for name, value := range want {
+		if stored[name] != value {
+			t.Errorf("%s: stored %v, want %v", name, stored[name], value)
+		}
+	}
+	if e.CorrelationID != "c1" || e.CausationID != "k1" || e.Traceparent != want["traceparent"] {
+		t.Errorf("attributes %+v", e)
+	}
+	// The hash still covers the canonical form, which holds data and leaves the scope out.
+	if !strings.Contains(string(e.Canonical), `"data":{"a":"x","b":1.50}`) ||
+		strings.Contains(string(e.Canonical), "tenantid") {
+		t.Errorf("canonical %s", e.Canonical)
 	}
 }

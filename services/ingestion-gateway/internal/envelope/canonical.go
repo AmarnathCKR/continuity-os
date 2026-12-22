@@ -14,12 +14,17 @@ import (
 	"unicode/utf8"
 )
 
-// member is a name and its value: a node of the tree, or, when node is none, the string text.
+// member is a name and its value: a node of the tree, or, when node is none, the string text. When node is
+// serialized, the value is the bytes given to appendMembers. Objects of many members allocate one member
+// each, so it stays small.
 type member struct {
 	name string
 	node int32
 	text string
 }
+
+// serialized marks a member whose value was written already.
+const serialized int32 = -2
 
 // compareUTF16 orders strings by their UTF-16 code units, as RFC 8785 requires. Ordering by UTF-8 bytes
 // differs once a string has a character above U+FFFF. It does not allocate: sorting a large object
@@ -90,8 +95,9 @@ func appendString(out []byte, value string) []byte {
 	return append(out, '"')
 }
 
-// appendMembers writes an object with its members sorted by name.
-func (t *tree) appendMembers(out []byte, members []member) []byte {
+// appendMembers writes an object with its members sorted by name. A member whose node is serialized is
+// written as written.
+func (t *tree) appendMembers(out []byte, members []member, written []byte) []byte {
 	slices.SortFunc(members, func(a, b member) int { return compareUTF16(a.name, b.name) })
 	out = append(out, '{')
 	for i, m := range members {
@@ -100,7 +106,9 @@ func (t *tree) appendMembers(out []byte, members []member) []byte {
 		}
 		out = appendString(out, m.name)
 		out = append(out, ':')
-		if m.node == none {
+		if m.node == serialized {
+			out = append(out, written...)
+		} else if m.node == none {
 			out = appendString(out, m.text)
 		} else {
 			out = t.appendNode(out, m.node)
@@ -125,7 +133,7 @@ func (t *tree) appendNode(out []byte, i int32) []byte {
 		for name, value := range t.members(i) {
 			members = append(members, member{name: t.text(name), node: value})
 		}
-		return t.appendMembers(out, members)
+		return t.appendMembers(out, members, nil)
 	case kindArray:
 		out = append(out, '[')
 		first := true

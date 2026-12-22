@@ -22,6 +22,8 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ratelimit"
+	"go.opentelemetry.io/otel/metric"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // Tokens are built at run time, so secret scanners do not flag this file.
@@ -158,6 +160,8 @@ func (c *clock) Advance(d time.Duration) {
 }
 
 type harness struct {
+	reader   *sdkmetric.ManualReader
+	meter    metric.Meter
 	gateway  *Server
 	server   *httptest.Server
 	store    *fakeStore
@@ -206,16 +210,23 @@ func newPreparedHarness(t *testing.T, change func(*config.Config, *stubIngester)
 		clock:    &clock{t: time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)},
 		logs:     &syncBuffer{},
 	}
+	h.reader = sdkmetric.NewManualReader()
+	h.meter = sdkmetric.NewMeterProvider(sdkmetric.WithReader(h.reader)).Meter("test")
 	if change != nil {
 		change(&cfg, h.ingester)
 	}
-	h.gateway = New(Options{
+	server, err := New(Options{
 		Config:   cfg,
 		Store:    h.store,
 		Ingester: h.ingester,
 		Logger:   slog.New(slog.NewJSONHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now:      h.clock.Now,
+		Meter:    h.meter,
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.gateway = server
 	if prepare != nil {
 		prepare(h.gateway)
 	}
@@ -751,12 +762,16 @@ func TestRoutes(t *testing.T) {
 	}
 }
 
-// Until task 05b provides an Ingester, the gateway serves no ingestion route.
+// Without an Ingester there is nothing to serve, so the route does not exist.
 func TestWithoutAnIngesterThereIsNoIngestionRoute(t *testing.T) {
 	store := newFakeStore()
-	server := httptest.NewServer(New(Options{
+	handler, err := New(Options{
 		Config: testConfig(), Store: store, Logger: slog.New(slog.DiscardHandler),
-	}))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
 	defer server.Close()
 	r, err := http.Post(server.URL+IngestPath, "application/json", strings.NewReader(body))
 	if err != nil {
@@ -981,5 +996,21 @@ func TestAFullMemoryOfFailuresStillRemembersNewOnes(t *testing.T) {
 	send(fresh, "10.0.0.1:1")
 	if h.store.lookupCount() != lookups+1 {
 		t.Fatalf("%d lookups for one token failing twice, want 1", h.store.lookupCount()-lookups)
+	}
+}
+
+// A credential found revoked under its lock, after the first lookup accepted it, fails from then on like any
+// other refused token: from memory, without another lookup.
+func TestATokenRefusedDuringTheWriteIsRemembered(t *testing.T) {
+	h := newHarness(t, func(_ *config.Config, i *stubIngester) {
+		i.err = &Error{Code: CodeUnauthenticated, Cause: "credential_revoked"}
+	})
+	expectError(t, h.post(t, bearer(validToken), nil), http.StatusUnauthorized, CodeUnauthenticated)
+	expectError(t, h.post(t, bearer(validToken), nil), http.StatusUnauthorized, CodeUnauthenticated)
+	if got := h.store.lookupCount(); got != 1 {
+		t.Fatalf("%d lookups, want 1", got)
+	}
+	if len(h.ingester.requests) != 1 {
+		t.Fatalf("the ingester got %d requests, want 1", len(h.ingester.requests))
 	}
 }

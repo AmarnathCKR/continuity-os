@@ -86,11 +86,17 @@ type Event struct {
 	// Empty if the event has none.
 	Sequence string
 	// The event's service, or else the credential's; empty for none.
-	ServiceID string
+	ServiceID     string
+	CorrelationID string
+	// Empty if the event has none.
+	CausationID, Traceparent string
 	// RFC 8785 serialization of the normalized event, keeping number literals as written.
 	Canonical []byte
 	// Lowercase hex SHA-256 of Canonical.
 	ContentHash string
+	// What is stored: data, and the normalized attributes without data but with the credential's scope
+	// (ADR-0006, section 4). Both serialized as Canonical is.
+	Data, Attributes []byte
 }
 
 // Status is an event's outcome.
@@ -107,6 +113,8 @@ const (
 type Result struct {
 	Index  int
 	Status Status
+	// The event's own bytes in the body.
+	Size int
 	// For a valid event.
 	Event *Event
 	// The event's id: set for a duplicate, and for a rejection once the JSON rules passed and id is valid.
@@ -204,6 +212,7 @@ func ValidateRequest(body []byte, in Input) ([]Result, error) {
 					Code: EventIDConflict, Path: "/id"}
 			}
 		}
+		result.Size = span.end - span.start
 		results[index] = result
 	}
 	return results, nil
@@ -668,7 +677,8 @@ func (t *tree) checkAttributes(attributes map[string]int32, order []string, in I
 	}
 	clockSkew := skew > int64(in.Limits.AllowedClockSkewSeconds)*1_000_000
 
-	if _, _, r := text("correlationid", plain(128), true); r != nil {
+	correlationID, _, r := text("correlationid", plain(128), true)
+	if r != nil {
 		return nil, r
 	}
 
@@ -778,18 +788,29 @@ func (t *tree) checkAttributes(attributes map[string]int32, order []string, in I
 		}
 	}
 
-	canonical := t.normalizedCanonical(attributes, sequence, serviceID)
+	optional := func(name string) string {
+		if i, present := attributes[name]; present {
+			return t.text(i)
+		}
+		return ""
+	}
+	canonical, storedData, stored := t.normalized(attributes, body, sequence, serviceID, scope)
 	return &Event{
-		ID:          id,
-		Source:      source,
-		Type:        eventType,
-		Time:        time.UnixMicro(eventMicros).UTC(),
-		TimeText:    formatUTCMicros(eventMicros),
-		ClockSkew:   clockSkew,
-		Sequence:    sequence,
-		ServiceID:   serviceID,
-		Canonical:   canonical,
-		ContentHash: contentHash(canonical),
+		ID:            id,
+		Source:        source,
+		Type:          eventType,
+		Time:          time.UnixMicro(eventMicros).UTC(),
+		TimeText:      formatUTCMicros(eventMicros),
+		ClockSkew:     clockSkew,
+		Sequence:      sequence,
+		ServiceID:     serviceID,
+		CorrelationID: correlationID,
+		CausationID:   optional("causationid"),
+		Traceparent:   optional("traceparent"),
+		Canonical:     canonical,
+		ContentHash:   contentHash(canonical),
+		Data:          storedData,
+		Attributes:    stored,
 	}, nil
 }
 
@@ -807,17 +828,19 @@ func (t *tree) isExtensionValue(i int32) bool {
 	}
 }
 
-// normalizedCanonical serializes the normalized event the content hash covers (ADR-0006, section 5):
-// payload renamed to data, an integer sequence as its padded string, serviceid filled in from the
-// credential, and the four scope attributes left out.
-func (t *tree) normalizedCanonical(attributes map[string]int32, sequence, serviceID string) []byte {
-	members := make([]member, 0, len(attributes)+2)
+// normalized serializes the normalized event the content hash covers (ADR-0006, section 5): payload
+// renamed to data, an integer sequence as its padded string, serviceid filled in from the credential,
+// and the four scope attributes left out. It also returns what is stored: data alone, written once and
+// reused in the canonical form, and the attributes without data but with the credential's scope.
+func (t *tree) normalized(attributes map[string]int32, body int32, sequence, serviceID string,
+	scope Scope) (canonical, data, stored []byte) {
+	// data is about the size of the event.
+	data = t.appendNode(make([]byte, 0, len(t.src)), body)
+	members := make([]member, 0, len(attributes)+len(scopeAttributes)+2)
 	for name, i := range attributes {
-		if slices.Contains(scopeAttributes, name) || name == "sequence" || name == "serviceid" {
+		if slices.Contains(scopeAttributes, name) || name == "sequence" || name == "serviceid" ||
+			name == "data" || name == "payload" {
 			continue
-		}
-		if name == "payload" {
-			name = "data"
 		}
 		members = append(members, member{name: name, node: i})
 	}
@@ -827,6 +850,18 @@ func (t *tree) normalizedCanonical(attributes map[string]int32, sequence, servic
 	if serviceID != "" {
 		members = append(members, member{name: "serviceid", node: none, text: serviceID})
 	}
-	// The canonical form is about the size of the event.
-	return t.appendMembers(make([]byte, 0, len(t.src)), members)
+	members = append(members, member{name: "data", node: serialized})
+	canonical = t.appendMembers(make([]byte, 0, len(data)+len(t.src)-len(t.raw(body))+64), members, data)
+
+	// Sorting moved data, so it is removed by its marker.
+	members = slices.DeleteFunc(members, func(m member) bool { return m.node == serialized })
+	for _, name := range scopeAttributes {
+		value := map[string]string{
+			"tenantid": scope.TenantID, "projectid": scope.ProjectID,
+			"systemid": scope.SystemID, "environmentid": scope.EnvironmentID,
+		}[name]
+		members = append(members, member{name: name, node: none, text: value})
+	}
+	stored = t.appendMembers(make([]byte, 0, len(canonical)-len(data)+256), members, nil)
+	return canonical, data, stored
 }

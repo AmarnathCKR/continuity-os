@@ -125,3 +125,58 @@ func TestIdleConnectionsCannotFillTheConnectionCap(t *testing.T) {
 		t.Fatalf("a newer idle connection was closed: %v", err)
 	}
 }
+
+// net/http keeps a connection whose body was not read open for half a second after the answer. Those
+// connections serve nothing, so a flood of refused requests cannot fill the cap: each gets its answer,
+// and so does everyone after them.
+func TestRefusedRequestsCannotFillTheConnectionCap(t *testing.T) {
+	server := newHTTPServer(config.Config{RequestTimeout: time.Second, MaxConcurrentRequests: 1},
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Connection", "close")
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now())
+			w.WriteHeader(http.StatusUnauthorized)
+		}),
+		slog.New(slog.DiscardHandler), time.Now)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = server.Serve(listener) }()
+	defer server.Close()
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	for i := range 10 * connectionsPerRequestSlot {
+		response, err := client.Post("http://"+listener.Addr().String()+"/", "application/json",
+			bytes.NewReader(make([]byte, 64<<10)))
+		if err != nil {
+			t.Fatalf("request %d got no answer: %v", i, err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("request %d got %d", i, response.StatusCode)
+		}
+	}
+}
+
+// A handler that aborts sends nothing: an empty 200 would read as an accepted batch.
+func TestAnAbortedRequestSendsNoAnswer(t *testing.T) {
+	server := newHTTPServer(config.Config{RequestTimeout: time.Second, MaxConcurrentRequests: 1},
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }),
+		slog.New(slog.DiscardHandler), time.Now)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = server.Serve(listener) }()
+	defer server.Close()
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_, _ = io.WriteString(conn, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if sent, err := io.ReadAll(conn); len(sent) > 0 || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("got %q, %v", sent, err)
+	}
+}

@@ -10,7 +10,9 @@ type Code string
 
 // Whole-request error codes (ADR-0007, section 3), plus those every HTTP service needs.
 const (
+	CodeInvalidRequest       Code = "INVALID_REQUEST"
 	CodeUnauthenticated      Code = "UNAUTHENTICATED"
+	CodeScopeInactive        Code = "SCOPE_INACTIVE"
 	CodeNotFound             Code = "NOT_FOUND"
 	CodeMethodNotAllowed     Code = "METHOD_NOT_ALLOWED"
 	CodeLengthRequired       Code = "LENGTH_REQUIRED"
@@ -25,7 +27,9 @@ var definitions = map[Code]struct {
 	status  int
 	message string
 }{
+	CodeInvalidRequest:       {http.StatusBadRequest, "The request body is not a valid ingestion request."},
 	CodeUnauthenticated:      {http.StatusUnauthorized, "A valid agent token is required."},
+	CodeScopeInactive:        {http.StatusForbidden, "The credential's project, system or environment is not active."},
 	CodeNotFound:             {http.StatusNotFound, "The requested resource was not found."},
 	CodeMethodNotAllowed:     {http.StatusMethodNotAllowed, "This method is not allowed here."},
 	CodeLengthRequired:       {http.StatusLengthRequired, "The request must have a Content-Length header."},
@@ -43,6 +47,8 @@ type Error struct {
 	RetryAfter time.Duration
 	// Allow lists the methods for a 405.
 	Allow string
+	// Replaces the code's message. Only fixed text: never anything from the request.
+	Message string
 }
 
 func (e *Error) Error() string {

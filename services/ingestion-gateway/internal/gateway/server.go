@@ -18,6 +18,7 @@ import (
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/credential"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/database"
 	"github.com/AmarnathCKR/continuity-os/services/ingestion-gateway/internal/ratelimit"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // IngestPath is the ingestion route (ADR-0006, section 1).
@@ -33,6 +34,10 @@ type Store interface {
 type IngestRequest struct {
 	RequestID  string
 	Credential credential.Credential
+	// The token's hash, so the write transaction can read the credential again (ADR-0008, section 2).
+	TokenHash string
+	// When the gateway received the request.
+	ReceivedAt time.Time
 	// Reads at most ContentLength bytes.
 	Body          io.Reader
 	ContentLength int64
@@ -52,6 +57,8 @@ type Options struct {
 	// Nil serves no ingestion route.
 	Ingester Ingester
 	Logger   *slog.Logger
+	// Records the request metrics. Nil records nothing.
+	Meter metric.Meter
 	// time.Now outside tests.
 	Now func() time.Time
 }
@@ -62,6 +69,7 @@ type Server struct {
 	store        Store
 	ingester     Ingester
 	log          *slog.Logger
+	metrics      *metrics
 	now          func() time.Time
 	addressLimit *ratelimit.Limiter
 	authLimit    *ratelimit.Limiter
@@ -76,13 +84,18 @@ type Server struct {
 	readyErr error
 }
 
-// New returns a Server.
-func New(opts Options) *Server {
+// New returns a Server. It fails only if the meter refuses an instrument.
+func New(opts Options) (*Server, error) {
 	now := opts.Now
 	if now == nil {
 		now = time.Now
 	}
+	m, err := newMetrics(opts.Meter)
+	if err != nil {
+		return nil, err
+	}
 	return &Server{
+		metrics:      m,
 		cfg:          opts.Config,
 		store:        opts.Store,
 		ingester:     opts.Ingester,
@@ -96,7 +109,7 @@ func New(opts Options) *Server {
 		// misconfigured producer's repeats from being remembered (ADR-0009).
 		failedTokens: ratelimit.NewRecent[failedLookup](time.Minute, ratelimit.MaxKeys, true, now),
 		slots:        make(chan struct{}, opts.Config.MaxConcurrentRequests),
-	}
+	}, nil
 }
 
 // failedLookup is what is remembered of a failed authentication, so a repeat is logged like the first.
@@ -152,6 +165,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/health/live", "/health/ready":
 	default:
+		// Set now, so a request refused by the address limit is logged and counted on its route.
+		if r.URL.Path == IngestPath && s.ingester != nil {
+			ex.route = IngestPath
+		}
 		// 1. The per-address limit, keyed by the socket address (ADR-0007, section 3).
 		if ok, wait := s.addressLimit.Take(addressKey(r.RemoteAddr), 1); !ok {
 			s.fail(w, ex, rateLimited("address_limit", wait))
@@ -175,9 +192,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, ex, failure(CodeNotFound, "route"))
 			return
 		}
-		ex.route = IngestPath
 		if s.allowMethod(w, ex, r, http.MethodPost) {
-			s.ingest(w, r, ex, addressKey(r.RemoteAddr))
+			s.ingest(w, r, ex, addressKey(r.RemoteAddr), start)
 		}
 	default:
 		s.fail(w, ex, failure(CodeNotFound, "route"))
@@ -218,7 +234,7 @@ func (s *Server) ready(w http.ResponseWriter, ex *exchange) {
 }
 
 // ingest runs steps 2 to 4 of ADR-0007, section 3, then hands the request to the Ingester.
-func (s *Server) ingest(w http.ResponseWriter, r *http.Request, ex *exchange, address string) {
+func (s *Server) ingest(w http.ResponseWriter, r *http.Request, ex *exchange, address string, start time.Time) {
 	// 2. HTTP limits. Header size and read timeouts are the http.Server's.
 	select {
 	case s.slots <- struct{}{}:
@@ -307,6 +323,8 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request, ex *exchange, ad
 	result, err := s.ingester.Ingest(ctx, IngestRequest{
 		RequestID:     ex.requestID,
 		Credential:    *found,
+		TokenHash:     tokenHash,
+		ReceivedAt:    start,
 		Body:          body,
 		ContentLength: r.ContentLength,
 	})
@@ -316,7 +334,16 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request, ex *exchange, ad
 	case err == nil:
 		s.respond(w, ex, http.StatusOK, result)
 	case errors.As(err, &gatewayErr):
+		if gatewayErr.Code == CodeUnauthenticated {
+			// Revoked or expired since the lookup, found under the credential's lock: it fails like any
+			// other refused token from now on.
+			s.recentTokens.Remove(tokenHash)
+			s.failedTokens.Add(tokenHash, failedLookup{gatewayErr.Cause, ex.credentialID, ex.tenantID})
+		}
 		s.fail(w, ex, gatewayErr)
+	case r.Context().Err() != nil:
+		// The client hung up while its request ran, which cancels the database work. Not an outage.
+		s.fail(w, ex, failure(CodeUnavailable, "client_closed"))
 	case errors.Is(err, database.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
 		ex.dbError = database.Describe(err)
 		s.fail(w, ex, failure(CodeUnavailable, "database"))
@@ -346,9 +373,13 @@ func (s *Server) fail(w http.ResponseWriter, ex *exchange, e *Error) {
 	if e.Allow != "" {
 		w.Header().Set("Allow", e.Allow)
 	}
+	message := definition.message
+	if e.Message != "" {
+		message = e.Message
+	}
 	s.respond(w, ex, definition.status, envelope{Error: envelopeError{
 		Code:      e.Code,
-		Message:   definition.message,
+		Message:   message,
 		RequestID: ex.requestID,
 	}})
 }
@@ -378,9 +409,12 @@ func (s *Server) respond(w http.ResponseWriter, ex *exchange, status int, body a
 	_, _ = w.Write(encoded)
 }
 
-// logExchange writes one line per request. It never logs headers, the path as sent, the body or the
+// logExchange writes one line per request, and counts it if it was for the ingestion route. It never logs headers, the path as sent, the body or the
 // token; the route is one of a fixed set.
 func (s *Server) logExchange(r *http.Request, ex *exchange, start time.Time) {
+	if ex.route == IngestPath {
+		s.metrics.record(ex, s.now().Sub(start))
+	}
 	level := slog.LevelInfo
 	if ex.route == "/health/live" || ex.route == "/health/ready" {
 		level = slog.LevelDebug

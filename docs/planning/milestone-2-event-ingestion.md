@@ -141,7 +141,7 @@ Areas: `go.work`, `services/ingestion-gateway` (`cmd/gateway`), `Makefile`, `mak
 - **Checks:** `go test -race` and `go vet` run in CI. No known test token or hash appears in logs.
 - **Size:** split into three pull requests, each reviewed on its own:
   - **05a:** skeleton, configuration, startup checks and authentication (merged in #21);
-  - **05b:** the Go envelope validator, a package with no route. It matches every shared fixture and hash
+  - **05b:** the Go envelope validator, a package with no route (merged in #22). It matches every shared fixture and hash
     vector, and a fuzz test and a differential test against the TypeScript validator check it
     ([ADR-0010](../adr/0010-gateway-json-tokenizer.md));
   - **05c:** the ingestion route, with credential, organization and gateway limits, the write
