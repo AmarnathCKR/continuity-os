@@ -14,6 +14,7 @@ until the decision is approved. Accepted ADRs are not rewritten; a new one super
 | [0007](0007-ingestion-architecture-and-delivery.md) | Ingestion architecture and delivery guarantees | Accepted |
 | [0008](0008-agent-credentials-and-ingestion-security.md) | Agent credentials and ingestion security | Accepted |
 | [0009](0009-failed-authentication-limit.md) | Failed-authentication limit without lockouts (amends 0008) | Accepted |
+| [0010](0010-gateway-json-tokenizer.md) | The gateway's own JSON tokenizer (amends 0007) | Accepted |
 
 ## Decisions still needed
 

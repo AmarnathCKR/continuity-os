@@ -107,7 +107,11 @@ go-check: ## Check Go formatting, vet and run Go unit tests with the race detect
 		{ [ -z "$$unformatted" ] || { echo "Not gofmt-formatted: $$unformatted"; exit 1; }; }
 	@# With the integration tag, vet checks every file, tagged or not, in one pass.
 	cd services/ingestion-gateway && go vet -tags integration ./...
-	cd services/ingestion-gateway && go test -race -timeout 2m ./...
+	@# Two packages read files outside the Go module: config reads .env.example, and envelope reads the
+	@# shared fixtures and runs the TypeScript validator. Go cannot tell when their cached results are
+	@# stale, so they always run.
+	cd services/ingestion-gateway && go test -race -timeout 2m $$(go list ./... | grep -vE '/internal/(config|envelope)$$') && \
+		go test -race -count=1 -timeout 2m ./internal/config/ ./internal/envelope/
 
 policy: ## Check the zero-cost and safety guardrails
 	@node scripts/check-policy.ts

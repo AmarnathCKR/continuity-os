@@ -139,8 +139,13 @@ Areas: `go.work`, `services/ingestion-gateway` (`cmd/gateway`), `Makefile`, `mak
   - A revocation during continuous ingestion commits, and blocks every later batch.
 - **Settings:** the gateway refuses to start with another role's database URL in its environment.
 - **Checks:** `go test -race` and `go vet` run in CI. No known test token or hash appears in logs.
-- **Size:** split into 05a (skeleton, configuration and authentication) and 05b (ingestion) if it is too
-  large to review.
+- **Size:** split into three pull requests, each reviewed on its own:
+  - **05a:** skeleton, configuration, startup checks and authentication (merged in #21);
+  - **05b:** the Go envelope validator, a package with no route. It matches every shared fixture and hash
+    vector, and a fuzz test and a differential test against the TypeScript validator check it
+    ([ADR-0010](../adr/0010-gateway-json-tokenizer.md));
+  - **05c:** the ingestion route, with credential, organization and gateway limits, the write
+    transaction, the races, the storage fuzz test and metrics.
 - **Risk:** highest security exposure in the milestone. Go must be installed first.
 
 ### 06. Events and correlations read API

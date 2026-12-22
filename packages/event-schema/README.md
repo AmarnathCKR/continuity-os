@@ -5,8 +5,9 @@ The contract for events sent to `POST /ingest/v1/events`, as decided in
 
 - **JSON Schemas** for the event, the request and the response, and for the sample-commerce event types;
 - **a validator in TypeScript** with no runtime dependencies, for the SDK and for tests;
-- **shared fixtures** that the TypeScript validator and the Go gateway (task 05) must both pass, case by
-  case.
+- **shared fixtures** that the TypeScript validator and the Go gateway's validator
+  ([`services/ingestion-gateway/internal/envelope`](../../services/ingestion-gateway/internal/envelope))
+  must both pass, case by case.
 
 | Path | Contents |
 |---|---|
@@ -18,6 +19,7 @@ The contract for events sent to `POST /ingest/v1/events`, as decided in
 | `fixtures/requests.json` | Whole request bodies |
 | `fixtures/content-hash.json` | Hand-written canonical forms and their SHA-256 |
 | `src/` | Parser, grammars, validator and canonical serialization |
+| `scripts/validate-corpus.ts` | Validates a file of request bodies and prints each result, for the Go differential test |
 
 ```sh
 corepack pnpm --filter @continuityos/event-schema test
@@ -173,9 +175,11 @@ Don't use a URL library such as Go's `net/url`, which accepts and rejects differ
 - **Ranges:** hours 00–23, minutes and seconds 00–59, offset hours 00–23 and offset minutes 00–59.
 - **Conversion:** to UTC, dropping digits beyond microseconds without rounding. The result must lie
   between 0001-01-01T00:00:00Z and 9999-12-31T23:59:59.999999Z. There is no year zero, and PostgreSQL
-  refuses it.
+  refuses it, so a year of 0000 in the text is invalid even when its offset makes it 0001 in UTC: the
+  stored event keeps the producer's text.
 - **Comparisons:** the 24-hour future bound and the skew compare that truncated value with the receipt
-  time, also truncated to microseconds.
+  time, also truncated to microseconds. The TypeScript validator takes the receipt time as a `Date`, so it
+  has only millisecond precision; the gateway's has microseconds.
   - More than 24 hours ahead is `EVENT_TIME_IN_FUTURE`.
   - More than the allowed skew in either direction sets `clockSkew`.
 
@@ -249,4 +253,5 @@ Don't use a URL library such as Go's `net/url`, which accepts and rejects differ
 `corepack pnpm --filter @continuityos/event-schema generate:format-characters`, which it records.
 
 Regenerate it only on purpose. In the same change, update the patterns in `schemas/event.v1.json` (a test
-compares them with the file) and the Go side.
+compares them with the file) and the Go side: `formatcharacters.go` in the gateway's `envelope` package,
+whose test prints the replacement table when the two differ.
