@@ -1,0 +1,17 @@
+{
+  "name": "@continuityos/event-schema",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "../../node_modules/.bin/tsc --noEmit -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "generate:format-characters": "node scripts/generate-format-characters.ts"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "continuityos://schemas/order-created/v1",
+  "title": "com.continuityos.order.created data",
+  "description": "The data of a sample-commerce event. Published, not enforced by the gateway in Milestone 2. References are opaque; never personal data or card numbers.",
+  "type": "object",
+  "required": [
+    "orderId",
+    "customerRef",
+    "currency",
+    "amountMinor",
+    "itemCount"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "customerRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code."
+    },
+    "amountMinor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Amount in minor units of the currency."
+    },
+    "itemCount": {
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

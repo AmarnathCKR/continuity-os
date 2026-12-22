@@ -1,0 +1,3751 @@
+{
+  "description": "Shared fixtures for ADR-0006 event validation. Each case is one event; its bytes are the case's `event` value exactly as it appears in this file, or the `raw` string. `scope` and `limits` override the context for one case. `eventId` is compared only when the expectation states it. The TypeScript and Go validators must both match every case.",
+  "context": {
+    "scope": {
+      "tenantId": "0194f1a2-0000-7000-8000-0000000000a1",
+      "projectId": "0194f1a2-0000-7000-8000-0000000000a2",
+      "systemId": "0194f1a2-0000-7000-8000-0000000000a3",
+      "environmentId": "0194f1a2-0000-7000-8000-0000000000a4",
+      "serviceId": null,
+      "linkedServiceIds": [
+        "0194f1a2-0000-7000-8000-0000000000b5",
+        "0194f1a2-0000-7000-8000-0000000000b6"
+      ]
+    },
+    "receivedAt": "2026-12-21T12:00:00Z",
+    "limits": {
+      "maxEventBytes": 262144,
+      "maxBatchEvents": 100,
+      "maxBatchBytes": 1048576,
+      "allowedClockSkewSeconds": 300
+    }
+  },
+  "cases": [
+    {
+      "name": "minimal event with data",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "payload instead of data",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "payload": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "every optional attribute",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "datacontenttype": "application/json",
+        "subject": "orders/ord_12345",
+        "dataschema": "continuityos://schemas/order-created/v1",
+        "causationid": "cmd_901",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": "congo=t61rcWkgMzE",
+        "sequence": "000042",
+        "tenantid": "0194f1a2-0000-7000-8000-0000000000a1",
+        "projectid": "0194f1a2-0000-7000-8000-0000000000a2",
+        "systemid": "0194f1a2-0000-7000-8000-0000000000a3",
+        "environmentid": "0194f1a2-0000-7000-8000-0000000000a4",
+        "serviceid": "0194f1a2-0000-7000-8000-0000000000b5",
+        "region": "eu",
+        "retry": false,
+        "attempt": 2
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": "000042",
+        "serviceId": "0194f1a2-0000-7000-8000-0000000000b5"
+      }
+    },
+    {
+      "name": "integer sequence becomes a padded string",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"sequence\":42,\"data\":{}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": "0000000042",
+        "serviceId": null
+      }
+    },
+    {
+      "name": "largest integer sequence",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"sequence\":2147483647,\"data\":{}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": "2147483647",
+        "serviceId": null
+      }
+    },
+    {
+      "name": "zero sequence",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"sequence\":0,\"data\":{}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": "0000000000",
+        "serviceId": null
+      }
+    },
+    {
+      "name": "time with a positive offset",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T17:29:30+05:30",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "time with a negative offset",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T06:59:30-05:00",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "fraction beyond microseconds is dropped",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30.123456789Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.123456Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "short fraction",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30.5Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.500000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "leap day",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2024-02-29T00:00:00Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2024-02-29T00:00:00.000000Z",
+        "clockSkew": true,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "earliest UTC time",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "0001-01-01T00:00:00Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "0001-01-01T00:00:00.000000Z",
+        "clockSkew": true,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "year one with an offset after midnight UTC",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "0001-01-01T00:00:00-01:00",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "0001-01-01T01:00:00.000000Z",
+        "clockSkew": true,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "sub-microsecond digits do not cross the 24-hour bound",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-22T12:00:00.0000009Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-22T12:00:00.000000Z",
+        "clockSkew": true,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "sub-microsecond digits do not cross the skew bound",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T12:05:00.0000009Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T12:05:00.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "exactly the allowed skew ahead is not flagged",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T12:05:00Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T12:05:00.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "one microsecond beyond the allowed skew ahead is flagged",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T12:05:00.000001Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T12:05:00.000001Z",
+        "clockSkew": true,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "type of a single dot",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": ".",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "longest values",
+      "event": {
+        "specversion": "1.0",
+        "id": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+        "source": "/sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+        "type": "t.yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "subject": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+        "dataschema": "continuityos:ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "causationid": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "tracestate": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+        "sequence": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+        "serviceId": null
+      }
+    },
+    {
+      "name": "escaped member names are compared after unescaping",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"d\\u0061ta\":{}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "exactly the allowed skew is not flagged",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:55:00Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:55:00.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "one microsecond beyond the allowed skew is flagged",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:54:59.999999Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:54:59.999999Z",
+        "clockSkew": true,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "exactly 24 hours ahead is accepted and flagged",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-22T12:00:00Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-22T12:00:00.000000Z",
+        "clockSkew": true,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "id of 128 astral characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "non-ASCII plain text",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "subject": "commande/é/注文"
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "credential service fills in serviceid",
+      "scope": {
+        "serviceId": "0194f1a2-0000-7000-8000-0000000000b5"
+      },
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": "0194f1a2-0000-7000-8000-0000000000b5"
+      }
+    },
+    {
+      "name": "serviceid equal to the credential's service",
+      "scope": {
+        "serviceId": "0194f1a2-0000-7000-8000-0000000000b5"
+      },
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "serviceid": "0194f1a2-0000-7000-8000-0000000000b5"
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": "0194f1a2-0000-7000-8000-0000000000b5"
+      }
+    },
+    {
+      "name": "relative source without a slash",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "absolute source",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "https://shop.example/orders?x=1#frag",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "urn source",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "urn:continuityos:sample-commerce:order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "source with an IPv6 authority and port",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "//[2001:db8::1]:8080/orders",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "source with percent escapes",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/orders/caf%C3%A9",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "ten extensions, including an empty string",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "x0": "",
+        "x1": 1,
+        "x2": 2,
+        "x3": 3,
+        "x4": 4,
+        "x5": 5,
+        "x6": 6,
+        "x7": 7,
+        "x8": 8,
+        "x9": 9
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "extension at the integer limits",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"low\":-2147483648,\"high\":2147483647,\"data\":{}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "numbers at the exponent limits",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1e20,\"b\":1E-20,\"c\":-2.5e+20}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "number of exactly 32 characters",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":11111111111111111111111111111111}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "nesting depth of exactly 32",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"d\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "empty data object",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {}
+      },
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "escaped slash and an escaped astral pair",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":\"\\/x\",\"b\":\"\\ud83d\\ude00\"}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "element is an array",
+      "event": [],
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EVENT",
+        "path": "",
+        "eventId": null
+      }
+    },
+    {
+      "name": "element is a string",
+      "event": "event",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EVENT",
+        "path": ""
+      }
+    },
+    {
+      "name": "element is null",
+      "event": null,
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EVENT",
+        "path": ""
+      }
+    },
+    {
+      "name": "event one byte over the limit",
+      "limits": {
+        "maxEventBytes": 124
+      },
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "EVENT_TOO_LARGE",
+        "path": "",
+        "eventId": null
+      }
+    },
+    {
+      "name": "event exactly at the limit",
+      "limits": {
+        "maxEventBytes": 125
+      },
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "NUL in a data string",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"note\":\"a\\u0000b\"}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/note",
+        "eventId": null
+      }
+    },
+    {
+      "name": "NUL in a member name",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\\u0000b\":1}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data"
+      }
+    },
+    {
+      "name": "lone surrogate in a member name",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"\\ud800\":1}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data"
+      }
+    },
+    {
+      "name": "pointer escapes in a path",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a/b~c\":\"\\u0000\"}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/a~1b~0c"
+      }
+    },
+    {
+      "name": "lone high surrogate",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"s\":\"\\ud800\"}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/s"
+      }
+    },
+    {
+      "name": "lone low surrogate",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"s\":\"\\udc00x\"}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/s"
+      }
+    },
+    {
+      "name": "high surrogate followed by a non-surrogate escape",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"s\":\"\\ud800\\u0041\"}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/s"
+      }
+    },
+    {
+      "name": "duplicate key in data",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1,\"a\":2}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data"
+      }
+    },
+    {
+      "name": "duplicate key written with an escape",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1,\"\\u0061\":2}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data"
+      }
+    },
+    {
+      "name": "duplicate attribute",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"id\":\"e2\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "",
+        "eventId": null
+      }
+    },
+    {
+      "name": "duplicate attribute written with an escape",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"d\\u0061ta\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": ""
+      }
+    },
+    {
+      "name": "nesting depth 33",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"d\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/d/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0"
+      }
+    },
+    {
+      "name": "number of 33 characters",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":111111111111111111111111111111111}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/a"
+      }
+    },
+    {
+      "name": "exponent 21",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1e21}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/a"
+      }
+    },
+    {
+      "name": "exponent -21",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1e-21}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/a"
+      }
+    },
+    {
+      "name": "exponent with leading zeros within the limit",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1e+0020}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "huge negative exponent",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1e-100000}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/a"
+      }
+    },
+    {
+      "name": "huge positive exponent",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\":1e100000}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/a"
+      }
+    },
+    {
+      "name": "first offending value in document order wins",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"first\":1e99,\"second\":\"\\u0000\"}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/first",
+        "eventId": null
+      }
+    },
+    {
+      "name": "JSON rules come before attribute rules",
+      "raw": "{\"specversion\":\"0.3\",\"data\":{\"a\":1e99}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/a",
+        "eventId": null
+      }
+    },
+    {
+      "name": "Data is not data",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"Data\":1}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": ""
+      }
+    },
+    {
+      "name": "missing specversion",
+      "event": {
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "MISSING_ATTRIBUTE",
+        "path": "/specversion"
+      }
+    },
+    {
+      "name": "missing id",
+      "event": {
+        "specversion": "1.0",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "MISSING_ATTRIBUTE",
+        "path": "/id"
+      }
+    },
+    {
+      "name": "missing source",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "MISSING_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "missing type",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "MISSING_ATTRIBUTE",
+        "path": "/type"
+      }
+    },
+    {
+      "name": "missing time",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "MISSING_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "missing correlationid",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "MISSING_ATTRIBUTE",
+        "path": "/correlationid"
+      }
+    },
+    {
+      "name": "neither data nor payload",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "MISSING_ATTRIBUTE",
+        "path": "/data",
+        "eventId": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001"
+      }
+    },
+    {
+      "name": "earlier attribute decides: missing id and bad type",
+      "event": {
+        "specversion": "1.0",
+        "source": "/sample-commerce/order-api",
+        "type": "NoDot",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "MISSING_ATTRIBUTE",
+        "path": "/id"
+      }
+    },
+    {
+      "name": "specversion 0.3",
+      "event": {
+        "specversion": "0.3",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_SPECVERSION",
+        "path": "/specversion",
+        "eventId": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001"
+      }
+    },
+    {
+      "name": "specversion as a number",
+      "raw": "{\"specversion\":1.0,\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/specversion"
+      }
+    },
+    {
+      "name": "empty id",
+      "event": {
+        "specversion": "1.0",
+        "id": "",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id"
+      }
+    },
+    {
+      "name": "id of 129 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id",
+        "eventId": null
+      }
+    },
+    {
+      "name": "id with a newline",
+      "event": {
+        "specversion": "1.0",
+        "id": "a\nb",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id",
+        "eventId": null
+      }
+    },
+    {
+      "name": "id as a number",
+      "event": {
+        "specversion": "1.0",
+        "id": 1,
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id",
+        "eventId": null
+      }
+    },
+    {
+      "name": "empty subject",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "subject": ""
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/subject"
+      }
+    },
+    {
+      "name": "empty causationid",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "causationid": ""
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/causationid"
+      }
+    },
+    {
+      "name": "empty tracestate",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tracestate": ""
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/tracestate"
+      }
+    },
+    {
+      "name": "empty dataschema",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "dataschema": ""
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/dataschema"
+      }
+    },
+    {
+      "name": "type of 129 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "t.yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/type"
+      }
+    },
+    {
+      "name": "correlationid of 129 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/correlationid"
+      }
+    },
+    {
+      "name": "causationid of 129 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "causationid": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/causationid"
+      }
+    },
+    {
+      "name": "tracestate of 513 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tracestate": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/tracestate"
+      }
+    },
+    {
+      "name": "dataschema of 513 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "dataschema": "continuityos:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/dataschema"
+      }
+    },
+    {
+      "name": "sequence string of 129 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "sequence": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "time as a number",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": 1766318370,
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "datacontenttype as a number",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "datacontenttype": 1
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/datacontenttype"
+      }
+    },
+    {
+      "name": "datacontenttype null",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "datacontenttype": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/datacontenttype"
+      }
+    },
+    {
+      "name": "sequence null",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "sequence": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "serviceid null",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "serviceid": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/serviceid"
+      }
+    },
+    {
+      "name": "tenantid null",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tenantid": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/tenantid"
+      }
+    },
+    {
+      "name": "tenantid in braces",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tenantid": "{0194f1a2-0000-7000-8000-0000000000a1}"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/tenantid"
+      }
+    },
+    {
+      "name": "tenantid as a URN",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tenantid": "urn:uuid:0194f1a2-0000-7000-8000-0000000000a1"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/tenantid"
+      }
+    },
+    {
+      "name": "tenantid without hyphens",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tenantid": "0194f1a20000700080000000000000a1"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/tenantid"
+      }
+    },
+    {
+      "name": "serviceid in braces",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "serviceid": "{0194f1a2-0000-7000-8000-0000000000b5}"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/serviceid"
+      }
+    },
+    {
+      "name": "traceparent with an all-zero parent ID",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/traceparent"
+      }
+    },
+    {
+      "name": "source with a non-numeric port",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "http://h:abc/x",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source with two colons in the authority",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "//a:b:c",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source with two @ in the authority",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "//u@v@h/x",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source with a space",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/orders api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source with a non-ASCII character",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/café",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source with an invalid scheme",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "1http://x",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source with a bad percent escape",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/a%zz",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source with two fragments",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/a#b#c",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source with brackets outside an authority",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/a[1]",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "source longer than 256",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "empty source",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/source"
+      }
+    },
+    {
+      "name": "type without a dot",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "ordercreated",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/type"
+      }
+    },
+    {
+      "name": "type with uppercase",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.Order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/type"
+      }
+    },
+    {
+      "name": "lowercase t in time",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21t11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "lowercase z in time",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "second 60",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:60Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "February 30",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-02-30T00:00:00Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "February 29 in a common year",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2025-02-29T00:00:00Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "time without an offset",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "offset of 24 hours",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30+24:00",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "ten fraction digits",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30.1234567890Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "time as a date only",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "empty correlationid",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/correlationid"
+      }
+    },
+    {
+      "name": "subject of 257 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "subject": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/subject"
+      }
+    },
+    {
+      "name": "subject null",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "subject": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/subject"
+      }
+    },
+    {
+      "name": "relative dataschema",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "dataschema": "/schemas/order-created/v1"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/dataschema"
+      }
+    },
+    {
+      "name": "causationid with a tab",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "causationid": "a\tb"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/causationid"
+      }
+    },
+    {
+      "name": "traceparent version 01",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "traceparent": "01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/traceparent"
+      }
+    },
+    {
+      "name": "traceparent with an all-zero trace ID",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "traceparent": "00-00000000000000000000000000000000-00f067aa0ba902b7-01"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/traceparent"
+      }
+    },
+    {
+      "name": "traceparent with uppercase hex",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "traceparent": "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/traceparent"
+      }
+    },
+    {
+      "name": "tracestate with a newline",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tracestate": "a=b\nc=d"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/tracestate"
+      }
+    },
+    {
+      "name": "empty sequence string",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "sequence": ""
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "sequence as a boolean",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "sequence": true
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "tenantid in uppercase",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tenantid": "0194F1A2-0000-7000-8000-0000000000A1"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/tenantid"
+      }
+    },
+    {
+      "name": "serviceid that is not a UUID",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "serviceid": "order-api"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/serviceid"
+      }
+    },
+    {
+      "name": "id with a left-to-right mark (format character)",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"a\\u200eb\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id",
+        "eventId": null
+      }
+    },
+    {
+      "name": "id with a line separator",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"a\\u2028b\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id"
+      }
+    },
+    {
+      "name": "id with a C1 control",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"a\\u0085b\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id"
+      }
+    },
+    {
+      "name": "year zero",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "0000-06-01T00:00:00Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time",
+        "eventId": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001"
+      }
+    },
+    {
+      "name": "year one that is year zero in UTC",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "0001-01-01T00:00:00+01:00",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/time"
+      }
+    },
+    {
+      "name": "sequence above the integer limit",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"sequence\":2147483648,\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "negative sequence",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"sequence\":-1,\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "sequence with a fraction",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"sequence\":1.0,\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "sequence with an exponent",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"sequence\":1e2,\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "negative zero sequence",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"sequence\":-0,\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/sequence"
+      }
+    },
+    {
+      "name": "both data and payload",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "payload": {}
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "AMBIGUOUS_DATA",
+        "path": "/data",
+        "eventId": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001"
+      }
+    },
+    {
+      "name": "data_base64",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data_base64": "e30="
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_DATA",
+        "path": "/data_base64"
+      }
+    },
+    {
+      "name": "data is a string",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": "text"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_DATA",
+        "path": "/data"
+      }
+    },
+    {
+      "name": "data is null",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_DATA",
+        "path": "/data"
+      }
+    },
+    {
+      "name": "payload is null",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "payload": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_DATA",
+        "path": "/payload"
+      }
+    },
+    {
+      "name": "data null and payload present",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": null,
+        "payload": {}
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "AMBIGUOUS_DATA",
+        "path": "/data"
+      }
+    },
+    {
+      "name": "data_base64 null beside data",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "data_base64": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_DATA",
+        "path": "/data_base64"
+      }
+    },
+    {
+      "name": "payload is an array",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "payload": []
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_DATA",
+        "path": "/payload"
+      }
+    },
+    {
+      "name": "datacontenttype text/plain",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "datacontenttype": "text/plain"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_DATA",
+        "path": "/datacontenttype"
+      }
+    },
+    {
+      "name": "datacontenttype with a charset",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "datacontenttype": "application/json; charset=utf-8"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNSUPPORTED_DATA",
+        "path": "/datacontenttype"
+      }
+    },
+    {
+      "name": "one microsecond beyond 24 hours ahead",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-22T12:00:00.000001Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "EVENT_TIME_IN_FUTURE",
+        "path": "/time",
+        "eventId": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001"
+      }
+    },
+    {
+      "name": "another organization",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "tenantid": "0194f1a2-0000-7000-8000-0000000000ff"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "SCOPE_MISMATCH",
+        "path": "/tenantid",
+        "eventId": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001"
+      }
+    },
+    {
+      "name": "another project",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "projectid": "0194f1a2-0000-7000-8000-0000000000a1"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "SCOPE_MISMATCH",
+        "path": "/projectid"
+      }
+    },
+    {
+      "name": "another system",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "systemid": "0194f1a2-0000-7000-8000-0000000000a2"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "SCOPE_MISMATCH",
+        "path": "/systemid"
+      }
+    },
+    {
+      "name": "another environment",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "environmentid": "0194f1a2-0000-7000-8000-0000000000a3"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "SCOPE_MISMATCH",
+        "path": "/environmentid"
+      }
+    },
+    {
+      "name": "serviceid other than the credential's service",
+      "scope": {
+        "serviceId": "0194f1a2-0000-7000-8000-0000000000b5"
+      },
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "serviceid": "0194f1a2-0000-7000-8000-0000000000b6"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "SCOPE_MISMATCH",
+        "path": "/serviceid"
+      }
+    },
+    {
+      "name": "serviceid not linked to the environment",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "serviceid": "0194f1a2-0000-7000-8000-0000000000b9"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNKNOWN_SERVICE",
+        "path": "/serviceid"
+      }
+    },
+    {
+      "name": "credential service no longer linked",
+      "scope": {
+        "serviceId": "0194f1a2-0000-7000-8000-0000000000b9"
+      },
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        }
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "UNKNOWN_SERVICE",
+        "path": "/serviceid"
+      }
+    },
+    {
+      "name": "eleven extensions",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "x0": 0,
+        "x1": 1,
+        "x2": 2,
+        "x3": 3,
+        "x4": 4,
+        "x5": 5,
+        "x6": 6,
+        "x7": 7,
+        "x8": 8,
+        "x9": 9,
+        "x10": 10
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/x10"
+      }
+    },
+    {
+      "name": "extension name of 21 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "aaaaaaaaaaaaaaaaaaaaa": 1
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": ""
+      }
+    },
+    {
+      "name": "extension name with an underscore",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "my_ext": 1
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": ""
+      }
+    },
+    {
+      "name": "extension name with an escape sequence",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"a\\u001b[31m\":1}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": ""
+      }
+    },
+    {
+      "name": "reserved extension cosreceivedtime",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "cosreceivedtime": "x"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/cosreceivedtime"
+      }
+    },
+    {
+      "name": "extension integer below the 32-bit limit",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"meta\":-2147483649}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/meta"
+      }
+    },
+    {
+      "name": "reserved extension cosrecordid",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "cosrecordid": "x"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/cosrecordid"
+      }
+    },
+    {
+      "name": "reserved extension cosclockskew",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "cosclockskew": true
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/cosclockskew"
+      }
+    },
+    {
+      "name": "extension holding an object",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "meta": {}
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/meta"
+      }
+    },
+    {
+      "name": "extension holding null",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "meta": null
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/meta"
+      }
+    },
+    {
+      "name": "extension string of 257 characters",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "meta": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/meta"
+      }
+    },
+    {
+      "name": "extension string with a control character",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "meta": "a\u0007"
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/meta"
+      }
+    },
+    {
+      "name": "extension number with a fraction",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"meta\":1.5}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/meta"
+      }
+    },
+    {
+      "name": "extension integer above the 32-bit limit",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"meta\":2147483648}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/meta"
+      }
+    },
+    {
+      "name": "extension name with a slash is not repeated in the path",
+      "event": {
+        "specversion": "1.0",
+        "id": "0194f1a2-7e2a-7a5a-8a21-3f8a6e4e1001",
+        "source": "/sample-commerce/order-api",
+        "type": "com.continuityos.order.created",
+        "time": "2026-12-21T11:59:30Z",
+        "correlationid": "checkout_8f21",
+        "data": {
+          "orderId": "ord_12345",
+          "customerRef": "cust_678",
+          "currency": "INR",
+          "amountMinor": 129900,
+          "itemCount": 2
+        },
+        "a/b": 1
+      },
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": ""
+      }
+    },
+    {
+      "name": "member name with a newline ends the path at its object",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"a\\nb\":1e21}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data",
+        "eventId": null
+      }
+    },
+    {
+      "name": "member name with a bidi control ends the path at its object",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"x\":{\"\\u202e\":\"\\u0000\"}}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/x",
+        "eventId": null
+      }
+    },
+    {
+      "name": "non-ASCII member name ends the path at its object",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"\\u00e9\":\"\\u0000\"}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data",
+        "eventId": null
+      }
+    },
+    {
+      "name": "member name of 65 characters ends the path at its object",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":[\"\\u0000\"]}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data",
+        "eventId": null
+      }
+    },
+    {
+      "name": "member name of 64 characters stays in the path",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":\"\\u0000\"}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "eventId": null
+      }
+    },
+    {
+      "name": "everything below a member name that is not plain reports its object",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"ok\":{\"a b\":{\"c\":[1,1e99]}}}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_JSON",
+        "path": "/data/ok",
+        "eventId": null
+      }
+    },
+    {
+      "name": "__proto__ as an extension name",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"__proto__\":1}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": ""
+      }
+    },
+    {
+      "name": "constructor as an extension name is an ordinary extension",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"constructor\":1}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "hasOwnProperty as an extension name",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"hasOwnProperty\":1}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": ""
+      }
+    },
+    {
+      "name": "__proto__, constructor and hasOwnProperty inside data are ordinary members",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{\"__proto__\":{\"admin\":true},\"constructor\":1,\"hasOwnProperty\":2}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "id with U+E0041, a format character above U+FFFF",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"a\\udb40\\udc41b\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id",
+        "eventId": null
+      }
+    },
+    {
+      "name": "id with U+007F",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"a\\u007fb\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id",
+        "eventId": null
+      }
+    },
+    {
+      "name": "id with U+009F",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"a\\u009fb\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{}}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_ATTRIBUTE",
+        "path": "/id",
+        "eventId": null
+      }
+    },
+    {
+      "name": "subject with U+00A0, which is plain text",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"subject\":\"a\\u00a0b\",\"data\":{}}",
+      "expect": {
+        "status": "valid",
+        "time": "2026-12-21T11:59:30.000000Z",
+        "clockSkew": false,
+        "sequence": null,
+        "serviceId": null
+      }
+    },
+    {
+      "name": "extension string with U+110BD, a format character above U+FFFF",
+      "raw": "{\"specversion\":\"1.0\",\"id\":\"e1\",\"source\":\"/s\",\"type\":\"t.created\",\"time\":\"2026-12-21T11:59:30Z\",\"correlationid\":\"c1\",\"data\":{},\"region\":\"a\\ud804\\udcbdb\"}",
+      "expect": {
+        "status": "rejected",
+        "code": "INVALID_EXTENSION",
+        "path": "/region"
+      }
+    }
+  ]
+}
