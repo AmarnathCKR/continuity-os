@@ -9,6 +9,7 @@ import {
   type RequestBody,
   type SuccessBody,
 } from "@continuityos/api-client";
+import { parseExactJson } from "./exact-json.ts";
 
 /** A failed API call. `status` is 0 when no response arrived. */
 export class ApiError extends Error {
@@ -58,6 +59,8 @@ type NeedsIdempotencyKey<Id extends OperationId> =
  */
 type Options<Id extends OperationId> = {
   readonly signal?: AbortSignal | undefined;
+  /** Keeps numbers that JavaScript would round, for `showJson` alone. */
+  readonly exactNumbers?: boolean;
 } & ([QueryParams<Id>] extends [never]
   ? { readonly query?: undefined }
   : {
@@ -118,7 +121,10 @@ export async function callApi<Id extends OperationId>(
       message: "The console could not be reached. Check your connection.",
     });
   }
-  const body: unknown = await response.json().catch(() => undefined);
+  const body: unknown = await response
+    .text()
+    .then(options.exactNumbers ? parseExactJson : JSON.parse)
+    .catch(() => undefined);
   if (response.ok) return body as SuccessBody<Id>;
   const error =
     typeof body === "object" && body !== null && "error" in body

@@ -5,13 +5,14 @@ import {
   forwardToApi,
   isAllowed,
   MAX_BODY_BYTES,
-  NOT_YET_OFFERED,
+  MAX_EVENT_RESPONSE_BYTES,
+  MAX_RESPONSE_BYTES,
 } from "./api-proxy.ts";
 import { startUpstream } from "./testing.ts";
 
 const ID = "0193d5f0-1111-7abc-8def-0123456789ab";
 
-test("the allowlist offers exactly the documented API operations, except health checks and those not yet offered", () => {
+test("the allowlist offers exactly the documented API operations, except health checks", () => {
   const document = JSON.parse(
     readFileSync(
       new URL("../../../../docs/api/openapi.json", import.meta.url),
@@ -25,14 +26,7 @@ test("the allowlist offers exactly the documented API operations, except health 
         (method) => `${method.toUpperCase()} ${path.replace("/api/v1", "")}`,
       ),
     );
-  expect([...ALLOWED_OPERATIONS].sort()).toEqual(
-    documented
-      .filter((operation) => !NOT_YET_OFFERED.includes(operation))
-      .sort(),
-  );
-  // Every exception is a real operation, so a renamed one cannot slip through.
-  for (const operation of NOT_YET_OFFERED)
-    expect(documented).toContain(operation);
+  expect([...ALLOWED_OPERATIONS].sort()).toEqual(documented.sort());
 });
 
 describe("isAllowed", () => {
@@ -41,6 +35,7 @@ describe("isAllowed", () => {
     ["GET", `/organizations/${ID}/members`],
     ["PATCH", `/organizations/${ID}/systems/${ID}`],
     ["POST", `/organizations/${ID}/agent-credentials/${ID}/revoke`],
+    ["GET", `/organizations/${ID}/events/${ID}`],
   ])("%s %s is allowed", (method, path) => {
     expect(isAllowed(method, path)).toBe(true);
   });
@@ -54,7 +49,8 @@ describe("isAllowed", () => {
     ["GET", `/organizations/${ID}/members/`],
     ["GET", "/admin"],
     ["DELETE", `/organizations/${ID}/agent-credentials/${ID}`],
-    ["GET", `/organizations/${ID}/events/${ID}`],
+    ["POST", `/organizations/${ID}/events`],
+    ["DELETE", `/organizations/${ID}/events/${ID}`],
   ])("%s %s is refused", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);
   });
@@ -138,19 +134,30 @@ describe("forwardToApi", () => {
     expect(upstream.requests).toHaveLength(before);
   });
 
-  test("an oversized API response is refused, not passed on", async () => {
-    const big = await startUpstream(() => ({ body: "x".repeat(1024 * 1024) }));
+  // The largest event the gateway can be configured to accept is 1 MiB. The worst it can grow is `1e20,`.
+  const largestEvent = Math.ceil(((1024 * 1024) / 5) * 22) + 64 * 1024;
+  test.each([
+    ["/me", MAX_RESPONSE_BYTES, 200],
+    ["/me", MAX_RESPONSE_BYTES + 1, 502],
+    [`/organizations/${ID}/events`, MAX_RESPONSE_BYTES + 1, 502],
+    [`/organizations/${ID}/events/${ID}`, largestEvent, 200],
+    [`/organizations/${ID}/events/${ID}`, MAX_EVENT_RESPONSE_BYTES + 1, 502],
+  ])("%s: a response of %i bytes gives %i", async (path, bytes, status) => {
+    // startUpstream sends JSON, so the quotes count.
+    const big = await startUpstream(() => ({ body: "x".repeat(bytes - 2) }));
     try {
       const response = await forwardToApi(
-        new Request("http://localhost:3000/api/v1/me"),
+        new Request(`http://localhost:3000/api/v1${path}`),
         {
-          path: "/me",
+          path,
           baseUrl: big.baseUrl,
           accessToken: "access-token",
           timeoutMs: 2_000,
         },
       );
-      expect(response.status).toBe(502);
+      expect(response.status).toBe(status);
+      if (status === 200)
+        expect((await response.arrayBuffer()).byteLength).toBe(bytes);
     } finally {
       await big.close();
     }

@@ -33,6 +33,13 @@ export const keys = {
     ["organizations", organizationId, "invitations"] as const,
   agentCredentials: (organizationId: string) =>
     ["organizations", organizationId, "agent-credentials"] as const,
+  /** A list of events. Its filters and order make it another list. */
+  events: (organizationId: string, query: Readonly<Record<string, string>>) =>
+    ["organizations", organizationId, "events", query] as const,
+  event: (organizationId: string, recordId: string) =>
+    ["organizations", organizationId, "event", recordId] as const,
+  correlations: (organizationId: string) =>
+    ["organizations", organizationId, "correlations"] as const,
   /** Every system and environment. */
   places: (organizationId: string) =>
     ["organizations", organizationId, "places"] as const,

@@ -13,6 +13,8 @@ export type Service = Schemas["Service"];
 export type Member = Schemas["Member"];
 export type Invitation = Schemas["Invitation"];
 export type AgentCredential = Schemas["AgentCredential"];
+export type ListedEvent = Schemas["ListedEvent"];
+export type Correlation = Schemas["Correlation"];
 /** The `error` object of the standard error response. */
 export type ApiErrorBody = Schemas["ErrorEnvelope"]["error"];
 

@@ -5,8 +5,8 @@ only a session cookie, and the server keeps the tokens. Design:
 [ADR-0005](../../docs/adr/0005-authentication-and-browser-sessions.md).
 
 _Status: sign-in, sessions, sign-out and the API proxy exist. Pages cover organization setup and
-switching, projects, systems, environments and services, members, invitations, invitation links and agent
-credentials. The event explorer arrives in Milestone 2, task 11b.
+switching, projects, systems, environments and services, members, invitations, invitation links, agent
+credentials, events and correlations.
 Archiving and editing registry entries are not offered yet._
 
 ## Commands
@@ -44,6 +44,11 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 | `src/views/` | One component per page, plus the header and organization shell |
 | `src/views/members.tsx` | Members, roles, disabling, invitations and the invitation link shown once |
 | `src/views/agent-credentials.tsx` | Agent credentials: the token shown once, and revoking |
+| `src/views/events.tsx`, `event.tsx`, `correlations.tsx` | The event list with its filters, one event with its data, correlations and a correlation's timeline |
+| `src/views/places.tsx` | Names of systems, environments and services, and the environment menu |
+| `src/client/exact-json.ts` | JSON for reading: exact numbers, hidden characters escaped |
+| `src/components/producer-text.tsx` | Text that an event's producer chose |
+| `src/components/paged-list.tsx` | The states of a paged list |
 | `src/components/one-time-value.tsx` | A secret shown once: an invitation link or an agent token |
 | `src/views/accept-invitation.tsx`, `src/client/invitation-link.ts` | Opens invitation links; takes the token out of the address |
 | `src/client/roles.ts` | Which member changes a role is offered, and the notice on identical roles |
@@ -51,7 +56,7 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 | `scripts/next.ts` | Starts Next.js with only the declared settings and telemetry off |
 | `integration/` | Tests against the real Redis and Keycloak |
 | `e2e/sign-in.spec.ts` | Browser tests of the real sign-in |
-| `e2e/pages.spec.ts`, `e2e/members.spec.ts`, `e2e/agent-credentials.spec.ts`, `e2e/fake-api.ts` | Page tests against a stand-in API typed from the OpenAPI document |
+| `e2e/pages.spec.ts`, `e2e/members.spec.ts`, `e2e/agent-credentials.spec.ts`, `e2e/events.spec.ts`, `e2e/fake-api.ts` | Page tests against a stand-in API typed from the OpenAPI document |
 
 ## Rules for new code
 
@@ -88,6 +93,11 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 - **Agent tokens:** show them with `OneTimeValue`, from a mutation with `gcTime: 0` that is reset on "Done". Never
   put one in the query cache, browser storage, an address or a log. Ignore edits and further submissions
   while the request runs, from the click on: they would replace the only answer that has the secret.
+- **Events are untrusted:** show anything a producer chose with `ProducerText`, and `data` with `showJson`. Never
+  as HTML or a link, even if it looks like an address. Read an event with `exactNumbers`, and turn its `data` into
+  text before caching it.
+- **Response size:** the console server passes on at most 1 MiB, and 5 MiB for one event. A new operation with
+  larger answers needs its own limit in `api-proxy.ts`.
 - **Changes that are hard to undo:** disabling a member, revoking an invitation and revoking an agent
   credential go through `ConfirmDialog`, which states the effect. If `outcomeUnknown` is true for a failed
   revocation, say that the token may still work.

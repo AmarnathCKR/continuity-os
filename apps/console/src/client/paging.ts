@@ -6,6 +6,8 @@ interface Page<T> {
 }
 
 export const PAGE_SIZE = 50;
+/** The most the API returns at once. */
+export const LARGEST_PAGE = 100;
 
 /** Every item of a list, for lists that are small and needed whole, such as a menu's options. */
 export async function allPages<T>(
