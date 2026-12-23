@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  type AgentCredential,
   type ApiErrorBody,
   type Environment,
   type Invitation,
@@ -26,8 +27,16 @@ export interface RecordedCall {
   readonly body: unknown;
 }
 
+/** `lose` performs the request and then drops the answer, as a broken connection does. */
 type Reply =
-  { readonly status: number; readonly json?: unknown } | "abort" | "hold";
+  | { readonly status: number; readonly json?: unknown }
+  | "abort"
+  | "hold"
+  | "lose";
+
+/** A list filter that was not given matches everything. */
+const matches = (value: string, wanted: string | null) =>
+  wanted === null || value === wanted;
 
 export const CSRF_TOKEN = "csrf-token-for-tests";
 
@@ -47,6 +56,7 @@ const now = "2026-12-19T09:00:00.000Z";
 
 export class FakeApi {
   signedIn = true;
+  user = { name: "Alice Example", email: "alice@example.test" };
   /** Changes when the session is replaced, as by signing in again in another tab. */
   csrfToken = CSRF_TOKEN;
   readonly organizations: Organization[] = [];
@@ -56,6 +66,7 @@ export class FakeApi {
   readonly services: Service[] = [];
   readonly members: Member[] = [];
   readonly invitations: Invitation[] = [];
+  readonly credentials: AgentCredential[] = [];
   /** The signed-in user's ID, as GET /me returns it. */
   readonly me = randomUUID();
   /** Invitation tokens, which the API never returns again. */
@@ -68,6 +79,8 @@ export class FakeApi {
     reply: Reply;
   }[] = [];
   readonly #held: (() => void)[] = [];
+  /** Credentials by the idempotency key that created them. */
+  readonly #created = new Map<string, AgentCredential>();
   /** organizationId for every project, system, environment and service. */
   readonly #owner = new Map<string, string>();
 
@@ -159,6 +172,74 @@ export class FakeApi {
     return system;
   }
 
+  addEnvironment(
+    organizationId: string,
+    systemId: string,
+    name: string,
+    kind: Environment["kind"] = "sandbox",
+  ) {
+    const environment: Environment = {
+      id: randomUUID(),
+      systemId,
+      name,
+      kind,
+      regionLabel: null,
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.environments.push(environment);
+    this.#owner.set(environment.id, organizationId);
+    return environment;
+  }
+
+  addService(
+    organizationId: string,
+    systemId: string,
+    name: string,
+    environmentIds: string[],
+  ) {
+    const service: Service = {
+      id: randomUUID(),
+      systemId,
+      name,
+      owner: null,
+      tags: [],
+      environmentIds,
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.services.push(service);
+    this.#owner.set(service.id, organizationId);
+    return service;
+  }
+
+  addCredential(
+    organizationId: string,
+    environmentId: string,
+    name: string,
+    changes: Partial<AgentCredential> = {},
+  ) {
+    const credential: AgentCredential = {
+      id: randomUUID(),
+      name,
+      environmentId,
+      serviceId: null,
+      scopes: ["events:write"],
+      status: "active",
+      expiresAt: "2027-03-19T09:00:00.000Z",
+      createdBy: this.me,
+      createdAt: now,
+      revokedAt: null,
+      revokedBy: null,
+      ...changes,
+    };
+    this.credentials.unshift(credential);
+    this.#owner.set(credential.id, organizationId);
+    return credential;
+  }
+
   /** The next matching request gets this reply instead of the normal one. */
   override(operation: OperationId, reply: Reply, organizationId?: string) {
     this.#overrides.push({
@@ -190,7 +271,7 @@ export class FakeApi {
         json: this.signedIn
           ? {
               signedIn: true,
-              user: { name: "Alice Example", email: "alice@example.test" },
+              user: this.user,
               csrfToken: this.csrfToken,
             }
           : { signedIn: false },
@@ -243,21 +324,29 @@ export class FakeApi {
         ),
       );
 
+    let override = this.#takeOverride(call);
+    if (override === "hold") {
+      await new Promise<void>((resume) => this.#held.push(resume));
+      // Released, it can still fail, if the test asked for that after holding it.
+      override = this.#takeOverride(call);
+    }
+    if (override === "abort") return route.abort("failed");
+    if (typeof override === "object") return route.fulfill(override);
+
+    const reply = this.#answer(call);
+    if (override === "lose") return route.abort("failed");
+    // The browser may have cancelled a held request meanwhile; then there is no one to answer.
+    await route.fulfill(reply).catch(() => {});
+  }
+
+  #takeOverride(call: RecordedCall): Reply | undefined {
     const index = this.#overrides.findIndex(
       (item) =>
         item.operation === call.operation &&
-        (!item.organizationId || item.organizationId === path.organizationId),
+        (!item.organizationId ||
+          item.organizationId === call.path.organizationId),
     );
-    const override =
-      index >= 0 ? this.#overrides.splice(index, 1)[0]?.reply : undefined;
-    if (override === "abort") return route.abort("failed");
-    if (override === "hold")
-      await new Promise<void>((resume) => this.#held.push(resume));
-    else if (override) return route.fulfill(override);
-
-    const reply = this.#answer(call);
-    // The browser may have cancelled a held request meanwhile; then there is no one to answer.
-    await route.fulfill(reply).catch(() => {});
+    return index >= 0 ? this.#overrides.splice(index, 1)[0]?.reply : undefined;
   }
 
   #answer(call: RecordedCall): { status: number; json: unknown } {
@@ -293,8 +382,8 @@ export class FakeApi {
         return { status: 201, json: this.addProject(org, String(body.name)) };
       case "listSystems":
         return page(
-          owned(this.systems).filter(
-            (item) => item.projectId === call.query.get("projectId"),
+          owned(this.systems).filter((item) =>
+            matches(item.projectId, call.query.get("projectId")),
           ),
         );
       case "getSystem":
@@ -312,31 +401,32 @@ export class FakeApi {
       }
       case "listEnvironments":
         return page(
-          owned(this.environments).filter(
-            (item) => item.systemId === call.query.get("systemId"),
+          owned(this.environments).filter((item) =>
+            matches(item.systemId, call.query.get("systemId")),
           ),
         );
       case "createEnvironment": {
-        const environment: Environment = {
-          id: randomUUID(),
-          systemId: String(body.systemId),
-          name: String(body.name),
-          kind: body.kind as Environment["kind"],
-          regionLabel: (body.regionLabel as string | undefined) ?? null,
-          status: "active",
-          createdAt: now,
-          updatedAt: now,
-        };
-        this.environments.push(environment);
-        this.#owner.set(environment.id, org);
+        const environment = this.addEnvironment(
+          org,
+          String(body.systemId),
+          String(body.name),
+          body.kind as Environment["kind"],
+        );
+        environment.regionLabel =
+          (body.regionLabel as string | undefined) ?? null;
         return { status: 201, json: environment };
       }
-      case "listServices":
+      case "listServices": {
+        const environmentId = call.query.get("environmentId");
         return page(
           owned(this.services).filter(
-            (item) => item.systemId === call.query.get("systemId"),
+            (item) =>
+              matches(item.systemId, call.query.get("systemId")) &&
+              (environmentId === null ||
+                item.environmentIds.includes(environmentId)),
           ),
         );
+      }
       case "createService": {
         const service: Service = {
           id: randomUUID(),
@@ -402,6 +492,34 @@ export class FakeApi {
         if (!invitation) return error(404, "NOT_FOUND", "Not found.");
         invitation.status = "revoked";
         return { status: 200, json: invitation };
+      }
+      case "listAgentCredentials":
+        return page(owned(this.credentials));
+      case "createAgentCredential": {
+        const key = call.headers["idempotency-key"] ?? "";
+        const earlier = this.#created.get(key);
+        if (earlier) return { status: 201, json: { credential: earlier } };
+        const credential = this.addCredential(
+          org,
+          String(body.environmentId),
+          String(body.name),
+          { serviceId: (body.serviceId as string | undefined) ?? null },
+        );
+        this.#created.set(key, credential);
+        const token = `cos_agent_${randomBytes(32).toString("base64url")}`;
+        return { status: 201, json: { credential, token } };
+      }
+      case "revokeAgentCredential": {
+        const credential = owned(this.credentials).find(
+          (item) => item.id === call.path.credentialId,
+        );
+        if (!credential) return error(404, "NOT_FOUND", "Not found.");
+        Object.assign(credential, {
+          status: "revoked",
+          revokedAt: now,
+          revokedBy: this.me,
+        });
+        return { status: 200, json: credential };
       }
       case "acceptInvitation": {
         const id = this.#tokens.get(String(body.token));

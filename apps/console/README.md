@@ -5,7 +5,8 @@ only a session cookie, and the server keeps the tokens. Design:
 [ADR-0005](../../docs/adr/0005-authentication-and-browser-sessions.md).
 
 _Status: sign-in, sessions, sign-out and the API proxy exist. Pages cover organization setup and
-switching, projects, systems, environments and services, members, invitations and invitation links.
+switching, projects, systems, environments and services, members, invitations, invitation links and agent
+credentials. The event explorer arrives in Milestone 2, task 11b.
 Archiving and editing registry entries are not offered yet._
 
 ## Commands
@@ -42,13 +43,15 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
 | `src/client/idempotency.ts`, `paging.ts`, `registry.ts`, `route.ts` | Idempotency keys, cursor paging, role and kind lists, address parameters |
 | `src/views/` | One component per page, plus the header and organization shell |
 | `src/views/members.tsx` | Members, roles, disabling, invitations and the invitation link shown once |
+| `src/views/agent-credentials.tsx` | Agent credentials: the token shown once, and revoking |
+| `src/components/one-time-value.tsx` | A secret shown once: an invitation link or an agent token |
 | `src/views/accept-invitation.tsx`, `src/client/invitation-link.ts` | Opens invitation links; takes the token out of the address |
 | `src/client/roles.ts` | Which member changes a role is offered, and the notice on identical roles |
 | `src/components/` | Page states, form fields, badges, layout pieces and the confirmation dialog |
 | `scripts/next.ts` | Starts Next.js with only the declared settings and telemetry off |
 | `integration/` | Tests against the real Redis and Keycloak |
 | `e2e/sign-in.spec.ts` | Browser tests of the real sign-in |
-| `e2e/pages.spec.ts`, `e2e/members.spec.ts`, `e2e/fake-api.ts` | Page tests against a stand-in API typed from the OpenAPI document |
+| `e2e/pages.spec.ts`, `e2e/members.spec.ts`, `e2e/agent-credentials.spec.ts`, `e2e/fake-api.ts` | Page tests against a stand-in API typed from the OpenAPI document |
 
 ## Rules for new code
 
@@ -82,8 +85,12 @@ Run from the repository root. Each needs `make infra-up` and `make keycloak-boot
   `POST /auth/invitation`. Never in an address, browser storage or a log. `/invitations/accept` sends
   `Referrer-Policy: same-origin`: under `no-referrer` browsers send `Origin: null` with a form post,
   which the exact Origin check refuses.
-- **Changes that are hard to undo:** disabling a member and revoking an invitation go through
-  `ConfirmDialog`, which states the effect.
+- **Agent tokens:** show them with `OneTimeValue`, from a mutation with `gcTime: 0` that is reset on "Done". Never
+  put one in the query cache, browser storage, an address or a log. Ignore edits and further submissions
+  while the request runs, from the click on: they would replace the only answer that has the secret.
+- **Changes that are hard to undo:** disabling a member, revoking an invitation and revoking an agent
+  credential go through `ConfirmDialog`, which states the effect. If `outcomeUnknown` is true for a failed
+  revocation, say that the token may still work.
 - **API calls:** go through `callApi` with an `operationId`. Never write an API path by hand.
 - **Failures:** if Redis or Keycloak cannot answer, deny with 503. Never treat a request as signed in.
 

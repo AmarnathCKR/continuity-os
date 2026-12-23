@@ -12,6 +12,7 @@ export type Environment = Schemas["Environment"];
 export type Service = Schemas["Service"];
 export type Member = Schemas["Member"];
 export type Invitation = Schemas["Invitation"];
+export type AgentCredential = Schemas["AgentCredential"];
 /** The `error` object of the standard error response. */
 export type ApiErrorBody = Schemas["ErrorEnvelope"]["error"];
 

@@ -31,4 +31,15 @@ export const keys = {
     ["organizations", organizationId, "members"] as const,
   invitations: (organizationId: string) =>
     ["organizations", organizationId, "invitations"] as const,
+  agentCredentials: (organizationId: string) =>
+    ["organizations", organizationId, "agent-credentials"] as const,
+  /** Every system and environment. */
+  places: (organizationId: string) =>
+    ["organizations", organizationId, "places"] as const,
+  /** The prefix of every list of services, by system or by environment. */
+  allServices: (organizationId: string) =>
+    ["organizations", organizationId, "services"] as const,
+  /** Every service linked to an environment. */
+  servicesIn: (organizationId: string, environmentId: string) =>
+    ["organizations", organizationId, "services", { environmentId }] as const,
 };

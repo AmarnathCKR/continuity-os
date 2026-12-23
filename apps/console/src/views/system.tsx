@@ -255,6 +255,7 @@ function CreateEnvironment({
       void client.invalidateQueries({
         queryKey: keys.environments(organizationId, systemId),
       });
+      void client.invalidateQueries({ queryKey: keys.places(organizationId) });
     },
   });
   const errors = fieldErrors(create.error);
@@ -369,7 +370,7 @@ function CreateService({
       setSelected(new Set());
       setCreated(`Service ${service.name} registered.`);
       void client.invalidateQueries({
-        queryKey: keys.services(organizationId, systemId),
+        queryKey: keys.allServices(organizationId),
       });
     },
   });

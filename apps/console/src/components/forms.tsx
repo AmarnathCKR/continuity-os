@@ -131,9 +131,11 @@ export function TextField({
 
 export function SubmitButton({
   pending,
+  pendingLabel = "Saving…",
   children,
 }: {
   pending: boolean;
+  pendingLabel?: string;
   children: ReactNode;
 }) {
   return (
@@ -144,7 +146,7 @@ export function SubmitButton({
       aria-disabled={pending}
       className="rounded-md bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 aria-disabled:opacity-60"
     >
-      {pending ? "Saving…" : children}
+      {pending ? pendingLabel : children}
     </button>
   );
 }

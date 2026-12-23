@@ -43,14 +43,15 @@ unless that already has one. `make simulate` then sends sample checkouts to a ru
 
 Producers send events with agent credentials
 ([ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md)). Owners and admins manage them
-through `/organizations/{org}/agent-credentials`; the console page arrives in Milestone 2, task 11.
+on the console's "Agent credentials" page, or through `/organizations/{org}/agent-credentials`.
 
 - **The token** (`cos_agent_` and 43 more characters) is shown once, in the create response. Only its
   SHA-256 hash is stored, and the API cannot read even that. A lost token cannot be recovered: revoke the
   credential and create another.
 - **Limits:** an environment has at most 20 active credentials. Each expires after
   `AGENT_CREDENTIAL_TTL_DAYS` (90).
-- **A leaked token:** revoke its credential with `POST /organizations/{org}/agent-credentials/{id}/revoke`.
+- **A leaked token:** revoke its credential in the console, or with
+  `POST /organizations/{org}/agent-credentials/{id}/revoke`.
   The revocation waits for batches already being written, then no event is accepted with it. It cannot
   be undone. A 503 means the outcome is unknown: send it again until it returns 200 with status
   `revoked`.

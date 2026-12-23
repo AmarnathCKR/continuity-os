@@ -38,10 +38,11 @@ test("an owner invites someone; the link is shown once, with the token in the fr
   ]);
   await expect(role).toHaveAccessibleDescription(/same permissions for now/);
   await role.selectOption("engineer");
-  await page.getByRole("button", { name: "Create invitation" }).click();
+  await page.getByRole("button", { name: "Create invitation" }).dblclick();
 
   const link = page.getByLabel("Invitation link");
   await expect(link).toHaveValue(LINK);
+  expect(api.callsTo("createInvitation")).toHaveLength(1);
   const [create] = api.callsTo("createInvitation");
   expect(create?.body).toEqual({ email: "bob@example.test", role: "engineer" });
   expect(create?.headers["idempotency-key"]).toBeTruthy();
