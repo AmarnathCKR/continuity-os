@@ -39,6 +39,14 @@ type KafkaOptions struct {
 	SessionTimeout, RebalanceTimeout time.Duration
 }
 
+// dialer reaches this machine only, unless a test says otherwise. remote is set when a connection was refused.
+func (o KafkaOptions) dialer(remote *atomic.Bool) broker.Dialer {
+	if o.Dial != nil {
+		return o.Dial
+	}
+	return broker.LoopbackDialer(remote)
+}
+
 type kafkaStream struct {
 	cfg config.Config
 	// Every client connects through it, because brokers tell clients which addresses to use.
@@ -50,10 +58,8 @@ type kafkaStream struct {
 
 	consumer *kgo.Client
 	// Ends the consumer's requests.
-	abort context.CancelFunc
-	// Nil until the first dead letter, and after a failure: a client does not give up on a message the broker may
-	// already have, so trying again on it would add copies.
-	producer *kgo.Client
+	abort       context.CancelFunc
+	deadLetters *sender
 	// An error that came together with messages, for the next Poll.
 	pending error
 
@@ -78,16 +84,15 @@ func OpenKafka(ctx context.Context, cfg config.Config, o KafkaOptions) (Stream, 
 }
 
 func newKafkaStream(cfg config.Config, o KafkaOptions) (*kafkaStream, error) {
-	s := &kafkaStream{cfg: cfg, dial: o.Dial, remote: &atomic.Bool{}, assigned: map[int32]bool{}}
-	if s.dial == nil {
-		s.dial = broker.LoopbackDialer(s.remote)
-	}
+	s := &kafkaStream{cfg: cfg, remote: &atomic.Bool{}, assigned: map[int32]bool{}}
+	s.dial = o.dialer(s.remote)
 	if o.SessionTimeout == 0 {
 		o.SessionTimeout = sessionTimeout
 	}
 	if o.RebalanceTimeout == 0 {
 		o.RebalanceTimeout = rebalanceTimeout
 	}
+	s.deadLetters = &sender{brokers: cfg.Brokers, clientID: cfg.ClientID, topic: cfg.DeadLetterTopic, dial: s.dial}
 	s.commitTimeout = o.RebalanceTimeout + o.SessionTimeout + kafkaTimeout
 	ctx, abort := context.WithCancel(context.Background())
 	s.abort = abort
@@ -146,33 +151,39 @@ func (s *kafkaStream) explain(err error) error {
 func (s *kafkaStream) checkTopics(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, kafkaTimeout)
 	defer cancel()
+	partitions, err := topicPartitions(ctx, s.consumer, s.cfg.EventsTopic, s.cfg.DeadLetterTopic)
+	s.deadLetterPartitions = partitions[s.cfg.DeadLetterTopic]
+	return err
+}
+
+// topicPartitions fails if a topic is missing.
+func topicPartitions(ctx context.Context, client *kgo.Client, names ...string) (map[string][]int32, error) {
 	request := kmsg.NewMetadataRequest()
-	for _, name := range []string{s.cfg.EventsTopic, s.cfg.DeadLetterTopic} {
+	for _, name := range names {
 		topic := kmsg.NewMetadataRequestTopic()
 		topic.Topic = &name
 		request.Topics = append(request.Topics, topic)
 	}
-	response, err := request.RequestWith(ctx, s.consumer)
+	response, err := request.RequestWith(ctx, client)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	partitions := map[string][]int32{}
 	for _, topic := range response.Topics {
 		if err := kerr.ErrorForCode(topic.ErrorCode); err != nil {
-			return err
+			return nil, err
 		}
-		if topic.Topic != nil && *topic.Topic == s.cfg.DeadLetterTopic {
+		if topic.Topic != nil {
 			for _, partition := range topic.Partitions {
-				s.deadLetterPartitions = append(s.deadLetterPartitions, partition.Partition)
+				partitions[*topic.Topic] = append(partitions[*topic.Topic], partition.Partition)
 			}
 		}
 	}
-	return nil
+	return partitions, nil
 }
 
 func (s *kafkaStream) Close() {
-	if s.producer != nil {
-		s.producer.Close()
-	}
+	s.deadLetters.close()
 	// Leaving takes long without Kafka, and while joining: Kafka answers a join only when every other member is ready.
 	// The group then drops this member by itself. The client waits for its requests, so they must be ended.
 	ctx, cancel := context.WithTimeout(context.Background(), leaveTimeout)
@@ -235,29 +246,51 @@ func (s *kafkaStream) Commit(ctx context.Context, m Message) error {
 }
 
 func (s *kafkaStream) DeadLetter(ctx context.Context, key, value []byte, headers []Header) error {
-	if s.producer == nil {
-		producer, err := kgo.NewClient(
-			kgo.SeedBrokers(s.cfg.Brokers...),
-			kgo.ClientID(s.cfg.ClientID),
+	record := &kgo.Record{Key: key, Value: value}
+	for _, h := range headers {
+		record.Headers = append(record.Headers, kgo.RecordHeader{Key: h.Key, Value: []byte(h.Value)})
+	}
+	return s.explain(s.deadLetters.send(ctx, record))
+}
+
+// sender puts single messages on one topic.
+type sender struct {
+	brokers         []string
+	clientID, topic string
+	dial            broker.Dialer
+	// Nil until the first message, and after a failure: a client does not give up on a message the broker may already
+	// have, so trying again on it would add copies.
+	client *kgo.Client
+}
+
+func (s *sender) close() {
+	if s.client != nil {
+		s.client.Close()
+		s.client = nil
+	}
+}
+
+// send returns once Kafka has the message on every in-sync replica, or when it has waited long enough.
+func (s *sender) send(ctx context.Context, record *kgo.Record) error {
+	if s.client == nil {
+		client, err := kgo.NewClient(
+			kgo.SeedBrokers(s.brokers...),
+			kgo.ClientID(s.clientID),
 			kgo.Dialer(s.dial),
-			kgo.DefaultProduceTopic(s.cfg.DeadLetterTopic),
+			kgo.DefaultProduceTopic(s.topic),
 			kgo.RequiredAcks(kgo.AllISRAcks()),
 			kgo.ProducerBatchMaxBytes(maxDeadLetterBytes),
 		)
 		if err != nil {
 			return err
 		}
-		s.producer = producer
-	}
-	record := &kgo.Record{Key: key, Value: value}
-	for _, h := range headers {
-		record.Headers = append(record.Headers, kgo.RecordHeader{Key: h.Key, Value: []byte(h.Value)})
+		s.client = client
 	}
 	ctx, cancel := context.WithTimeout(ctx, kafkaTimeout)
 	defer cancel()
 	// Room for the result, so that one arriving after the wait ended blocks nothing.
 	done := make(chan error, 1)
-	s.producer.Produce(ctx, record, func(_ *kgo.Record, err error) { done <- err })
+	s.client.Produce(ctx, record, func(_ *kgo.Record, err error) { done <- err })
 	var err error
 	select {
 	case err = <-done:
@@ -265,10 +298,9 @@ func (s *kafkaStream) DeadLetter(ctx context.Context, key, value []byte, headers
 		err = broker.ErrUnconfirmed
 	}
 	if err != nil {
-		s.producer.Close()
-		s.producer = nil
+		s.close()
 	}
-	return s.explain(err)
+	return err
 }
 
 // Timestamps that ListOffsets understands as the two ends of a partition.
@@ -290,11 +322,11 @@ func (s *kafkaStream) Backlog(ctx context.Context) (Backlog, error) {
 	if len(partitions) > 0 {
 		wanted[s.cfg.EventsTopic] = partitions
 	}
-	starts, err := s.offsets(ctx, wanted, earliest)
+	starts, err := listOffsets(ctx, s.consumer, wanted, earliest)
 	if err != nil {
 		return Backlog{}, s.explain(err)
 	}
-	ends, err := s.offsets(ctx, wanted, latest)
+	ends, err := listOffsets(ctx, s.consumer, wanted, latest)
 	if err != nil {
 		return Backlog{}, s.explain(err)
 	}
@@ -320,7 +352,8 @@ type partitionOf struct {
 	partition int32
 }
 
-func (s *kafkaStream) offsets(ctx context.Context, wanted map[string][]int32, timestamp int64) (map[partitionOf]int64, error) {
+// listOffsets finds, on each partition, the first message at or after a timestamp in milliseconds, or one of its ends.
+func listOffsets(ctx context.Context, client *kgo.Client, wanted map[string][]int32, timestamp int64) (map[partitionOf]int64, error) {
 	request := kmsg.NewListOffsetsRequest()
 	for name, partitions := range wanted {
 		topic := kmsg.NewListOffsetsRequestTopic()
@@ -332,7 +365,7 @@ func (s *kafkaStream) offsets(ctx context.Context, wanted map[string][]int32, ti
 		}
 		request.Topics = append(request.Topics, topic)
 	}
-	response, err := request.RequestWith(ctx, s.consumer)
+	response, err := request.RequestWith(ctx, client)
 	if err != nil {
 		return nil, err
 	}

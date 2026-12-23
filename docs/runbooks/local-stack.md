@@ -133,8 +133,24 @@ docker exec -e KAFKA_HEAP_OPTS=-Xmx128m continuityos-kafka-1 /opt/kafka/bin/kafk
 
 The [worker's README](../../services/event-worker/README.md#dead-letters) explains the reason codes. Kafka keeps dead
 letters for 7 days. The events themselves stay in PostgreSQL, so none is lost, but a dead-lettered event is missing
-from its summary. Once the cause is fixed, queue the event again with the statement above, adding
-`WHERE id = '…'` with the `cosrecordid` of the dead letter. `make dlq-replay` arrives in task 10c.
+from its summary. Once the cause is fixed, send it back to the stream. Give the offsets that the command above shows,
+and look at a dry run first:
+
+```sh
+make dlq-replay FROM=0 TO=9 DRY_RUN=1
+make dlq-replay FROM=0 TO=9
+```
+
+| Reason | Replay it? |
+|---|---|
+| `PROCESSING_FAILED` | Yes, once the database error in `dlq-message` is fixed |
+| `CRASH_LOOP` | Yes, once the worker is fixed. Before that, it crashes again |
+| `TENANT_REFUSED` | Yes, once the row-level security policies are right |
+| `UNKNOWN_RECORD` | Only if the event was missing for a time, as after restoring a database |
+| `EVENT_MISMATCH`, `INVALID_MESSAGE` | No: the message itself is wrong, and fails again. If it was a real event, queue it again with the statement above, adding `WHERE id = '…'` after `event_inbox` with the `cosrecordid` of the dead letter |
+
+Replaying a range twice counts nothing twice, and deletes no dead letter. The
+[worker's README](../../services/event-worker/README.md#replaying-dead-letters) has the other options.
 
 `UNKNOWN_RECORD` for many messages usually means that the database was reset but Kafka was not. They are harmless.
 

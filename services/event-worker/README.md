@@ -4,8 +4,7 @@ A Go program that reads the event stream and keeps one summary of each correlati
 number of events and its latest type. `GET /organizations/{org}/correlations` returns the summaries
 ([ADR-0007, section 7](../../docs/adr/0007-ingestion-architecture-and-delivery.md#7-worker)).
 
-_Status: Milestone 2, task 10b. Sending dead letters back to the stream (`make dlq-replay`) arrives in task 10c, and
-contract evaluation in Milestone 3._
+_Status: Milestone 2, task 10. Contract evaluation arrives in Milestone 3._
 
 ## Running it
 
@@ -101,6 +100,34 @@ A dead letter keeps the original key and value, which hold no `data`. Its header
 
 The offset moves only after Kafka has the dead letter. A crash in between can leave two copies.
 
+## Replaying dead letters
+
+`make dlq-replay` copies dead letters back to the event topic, once their cause is fixed:
+
+```sh
+make dlq-replay FROM=0 TO=9 DRY_RUN=1                 # what would be sent
+make dlq-replay FROM=0 TO=9                           # offsets on the dead-letter topic, both included
+make dlq-replay FROM=0 TO=9 REASON=PROCESSING_FAILED  # only this reason code
+make dlq-replay SINCE=2026-12-23T09:00:00Z UNTIL=2026-12-23T10:00:00Z  # when Kafka stored them; UNTIL is excluded
+```
+
+- **An explicit range:** both ends must be given. The end is fixed before the first message is sent, so a message that
+  fails again becomes a new dead letter after the range, and is not read in the same run.
+- **Nothing is committed or deleted.** Every dead letter stays until Kafka's retention removes it. Replaying a range
+  again is safe, because the worker ignores events that it has counted.
+- **What is sent** is the original key and value, without the `dlq-` headers.
+- **What is skipped,** with a line in the log: a dead letter without its content (`dlq-omitted-bytes`), one from
+  another topic, one whose reason code the worker does not know, one that Kafka refuses for its size, and a batch
+  that expands to more than 4 MiB, which the worker never writes.
+- **If Kafka fails or you press Ctrl-C,** it stops and prints the command that goes on from there, with the same
+  options.
+- **No database:** it reads only the settings in
+  [`replay-settings.json`](internal/config/replay-settings.json), and refuses to start with any database URL or other
+  secret.
+
+The log holds the range, offsets, reason codes and record IDs. Replaying a `CRASH_LOOP` before its cause is fixed
+crashes the worker again, until the message is dead-lettered once more.
+
 ## Startup checks
 
 The worker refuses to start, and names the reason, when:
@@ -137,7 +164,7 @@ that another worker takes over at once. If Kafka does not answer, that takes a f
 |---|---|
 | `make go-check` (part of `make check`) | `gofmt`, `go vet`, unit tests with `-race` |
 | `make test-integration` | Also the database tests, with the stream in memory, on a migrated database of their own |
-| `make test-events` | Also the tests against the real Kafka: kills, crash loops, rebalances and outages. Needs `make infra-up` and `make events-up`; CI does not run it |
+| `make test-events` | Also the tests against the real Kafka: kills, crash loops, rebalances, outages and replay. Needs `make infra-up` and `make events-up`; CI does not run it |
 
 The relay defines the message format separately, because the two programs can run different versions. Both are tested
 against [`stream-messages.json`](../../packages/event-schema/fixtures/stream-messages.json).
