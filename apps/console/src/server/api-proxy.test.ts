@@ -40,6 +40,7 @@ describe("isAllowed", () => {
     ["GET", "/me"],
     ["GET", `/organizations/${ID}/members`],
     ["PATCH", `/organizations/${ID}/systems/${ID}`],
+    ["POST", `/organizations/${ID}/agent-credentials/${ID}/revoke`],
   ])("%s %s is allowed", (method, path) => {
     expect(isAllowed(method, path)).toBe(true);
   });
@@ -52,7 +53,7 @@ describe("isAllowed", () => {
     ["GET", `/organizations/${ID}%2F..%2Fmembers`],
     ["GET", `/organizations/${ID}/members/`],
     ["GET", "/admin"],
-    ["POST", `/organizations/${ID}/agent-credentials`],
+    ["DELETE", `/organizations/${ID}/agent-credentials/${ID}`],
     ["GET", `/organizations/${ID}/events/${ID}`],
   ])("%s %s is refused", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);

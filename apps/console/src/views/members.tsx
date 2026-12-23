@@ -2,8 +2,9 @@
 
 import type { Invitation, Member } from "@continuityos/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { callApi } from "../client/api.ts";
+import { formatDate } from "../client/dates.ts";
 import { useIdempotencyKey } from "../client/idempotency.ts";
 import { PAGE_SIZE, usePagedList } from "../client/paging.ts";
 import { keys } from "../client/query-keys.ts";
@@ -28,14 +29,9 @@ import {
   LoadMore,
   Section,
 } from "../components/layout.tsx";
+import { AlreadyShown, OneTimeValue } from "../components/one-time-value.tsx";
 import { Empty, Loading, QueryFailure } from "../components/states.tsx";
 import { useOrganization } from "./organization-shell.tsx";
-
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-const formatDate = (value: string) => dateFormat.format(new Date(value));
 
 export function MembersView() {
   const organization = useOrganization();
@@ -283,9 +279,16 @@ function CreateInvitation() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Invitation["role"]>("viewer");
 
+  // `isPending` shows only after the next render. A double click is faster, and its second answer, without the
+  // secret, would replace the first.
+  const sending = useRef(false);
+
   const create = useMutation({
     // The result holds the link's token: keep it only while this form shows it.
     gcTime: 0,
+    onSettled: () => {
+      sending.current = false;
+    },
     mutationFn: () =>
       callApi("createInvitation", {
         path: { organizationId },
@@ -303,13 +306,17 @@ function CreateInvitation() {
   });
   const errors = fieldErrors(create.error);
   const changed = (apply: () => void) => {
+    // The answer to what was sent holds the link. An edit now would throw it away.
+    if (sending.current) return;
     apply();
     create.reset();
     idempotency.reset();
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!create.isPending) create.mutate();
+    if (sending.current) return;
+    sending.current = true;
+    create.mutate();
   };
 
   return (
@@ -382,69 +389,29 @@ function InvitationLink({
   token: string | undefined;
   onDone: () => void;
 }) {
-  const linkId = useId();
-  const [copied, setCopied] = useState("");
   if (!token)
     return (
-      <div role="status" className="space-y-3 text-sm">
+      <AlreadyShown onDone={onDone}>
         <p>
           An invitation for {invitation.email} already exists, and its link was
           shown when it was created. If the link was lost, revoke the invitation
           and invite them again.
         </p>
-        <button
-          type="button"
-          onClick={onDone}
-          className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-100"
-        >
-          Done
-        </button>
-      </div>
+      </AlreadyShown>
     );
-  const link = `${window.location.origin}/invitations/accept#token=${token}`;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied("Link copied.");
-    } catch {
-      setCopied("Copying failed. Select the link and copy it.");
-    }
-  };
   return (
-    <div className="space-y-3">
-      <p role="status" className="text-sm">
+    <OneTimeValue
+      label="Invitation link"
+      value={`${window.location.origin}/invitations/accept#token=${token}`}
+      copyLabel="Copy link"
+      onDone={onDone}
+    >
+      <p>
         Invitation created for {invitation.email} as {invitation.role}. Send
         them this link. It is shown only once, works once, and expires{" "}
         {formatDate(invitation.expiresAt)}.
       </p>
-      <label htmlFor={linkId} className="block text-sm font-medium">
-        Invitation link
-      </label>
-      <input
-        id={linkId}
-        readOnly
-        value={link}
-        onFocus={(event) => event.target.select()}
-        className="block w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-sm"
-      />
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => void copy()}
-          className="rounded-md bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800"
-        >
-          Copy link
-        </button>
-        <button
-          type="button"
-          onClick={onDone}
-          className="rounded-md border border-slate-300 px-4 py-2 hover:bg-slate-100"
-        >
-          Done
-        </button>
-        <Announcement message={copied} />
-      </div>
-    </div>
+    </OneTimeValue>
   );
 }
 

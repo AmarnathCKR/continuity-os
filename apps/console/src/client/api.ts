@@ -41,6 +41,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether a failed change may have happened all the same: no answer arrived, or only a server's failure. */
+export const outcomeUnknown = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
 type Method<Id extends OperationId> = (typeof OPERATIONS)[Id]["method"];
 type NeedsIdempotencyKey<Id extends OperationId> =
   operations[Id]["parameters"]["header"] extends { "idempotency-key": string }

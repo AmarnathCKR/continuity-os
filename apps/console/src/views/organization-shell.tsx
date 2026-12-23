@@ -7,6 +7,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, type ReactNode, useContext } from "react";
 import { callApi } from "../client/api.ts";
 import { keys } from "../client/query-keys.ts";
+import { canManageCredentials } from "../client/roles.ts";
 import { useIdParam } from "../client/route.ts";
 import { Loading, NotFound, QueryFailure } from "../components/states.tsx";
 import { AppHeader } from "./header.tsx";
@@ -69,30 +70,33 @@ function OrganizationContent({
         · your role: {organization.data.role}
       </p>
       <JoinedNotice organization={organization.data} />
-      <OrganizationNavigation organizationId={organizationId} />
+      <OrganizationNavigation organization={organization.data} />
       {children}
     </OrganizationContext>
   );
 }
 
 function OrganizationNavigation({
-  organizationId,
+  organization,
 }: {
-  organizationId: string;
+  organization: Organization;
 }) {
   const pathname = usePathname();
-  const base = `/organizations/${organizationId}`;
+  const base = `/organizations/${organization.id}`;
+  const sections = [
+    { label: "Members", href: `${base}/members` },
+    ...(canManageCredentials(organization.role)
+      ? [{ label: "Agent credentials", href: `${base}/agent-credentials` }]
+      : []),
+  ].map((item) => ({ ...item, current: pathname.startsWith(item.href) }));
+  // Project and system pages belong to the first one.
   const items = [
     {
       label: "Projects",
       href: base,
-      current: !pathname.startsWith(`${base}/members`),
+      current: !sections.some((item) => item.current),
     },
-    {
-      label: "Members",
-      href: `${base}/members`,
-      current: pathname.startsWith(`${base}/members`),
-    },
+    ...sections,
   ];
   return (
     <nav

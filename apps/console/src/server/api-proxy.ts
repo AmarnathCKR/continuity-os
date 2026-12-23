@@ -30,16 +30,16 @@ export const ALLOWED_OPERATIONS: readonly string[] = [
   "POST /organizations/{organizationId}/environments",
   "GET /organizations/{organizationId}/services",
   "POST /organizations/{organizationId}/services",
-];
-
-/**
- * Documented operations the console does not offer until it has a page for them. Agent credentials
- * arrive with theirs in Milestone 2, task 11, which moves them to ALLOWED_OPERATIONS.
- */
-export const NOT_YET_OFFERED: readonly string[] = [
   "GET /organizations/{organizationId}/agent-credentials",
   "POST /organizations/{organizationId}/agent-credentials",
   "POST /organizations/{organizationId}/agent-credentials/{credentialId}/revoke",
+];
+
+/**
+ * Documented operations the console does not offer until it has a page for them. The event explorer
+ * arrives in Milestone 2, task 11b, which moves these to ALLOWED_OPERATIONS.
+ */
+export const NOT_YET_OFFERED: readonly string[] = [
   "GET /organizations/{organizationId}/events",
   "GET /organizations/{organizationId}/events/{recordId}",
   "GET /organizations/{organizationId}/correlations",

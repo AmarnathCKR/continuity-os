@@ -1,7 +1,13 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  type ReactNode,
+  useContext,
+  useState,
+} from "react";
 import { ErrorNotice, Loading } from "../components/states.tsx";
 import { ApiError } from "./api.ts";
 import { forgetEverything } from "./organizations.ts";
@@ -70,7 +76,11 @@ export function RequireSession({ children }: { children: ReactNode }) {
     <SessionContext
       value={{ name: user?.name ?? user?.email ?? "you", csrfToken }}
     >
-      {children}
+      {/* Another user, who signed in from another tab, starts with fresh pages: a component can still hold what
+          the cache has forgotten, such as a token that is shown once. */}
+      <Fragment key={JSON.stringify([user?.email, user?.name])}>
+        {children}
+      </Fragment>
     </SessionContext>
   );
 }

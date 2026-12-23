@@ -7,6 +7,20 @@ interface Page<T> {
 
 export const PAGE_SIZE = 50;
 
+/** Every item of a list, for lists that are small and needed whole, such as a menu's options. */
+export async function allPages<T>(
+  fetchPage: (cursor: string | undefined) => Promise<Page<T>>,
+): Promise<T[]> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await fetchPage(cursor);
+    items.push(...page.items);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor !== undefined);
+  return items;
+}
+
 /** A list read page by page with the API's cursors. */
 export function usePagedList<T>(
   queryKey: QueryKey,

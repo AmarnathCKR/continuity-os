@@ -9,6 +9,10 @@ type Role = Organization["role"];
 export const canManageMembers = (role: Role): boolean =>
   role === "owner" || role === "admin";
 
+/** `credentials:manage` in ADR-0008, section 4: seeing, creating and revoking agent credentials. */
+export const canManageCredentials = (role: Role): boolean =>
+  role === "owner" || role === "admin";
+
 /** Roles that `actor` may give to someone. Only owners manage owners (ADR-0004, section 5). */
 export function assignableRoles(actor: Role): readonly Member["role"][] {
   const roles: Member["role"][] = [

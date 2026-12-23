@@ -181,6 +181,7 @@ function CreateSystem({
       void client.invalidateQueries({
         queryKey: keys.systems(organizationId, projectId),
       });
+      void client.invalidateQueries({ queryKey: keys.places(organizationId) });
     },
   });
   const errors = fieldErrors(create.error);
