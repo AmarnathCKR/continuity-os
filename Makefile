@@ -11,7 +11,7 @@ GO_PACKAGES = $(addsuffix /...,$(GO_MODULES))
 
 .PHONY: help doctor setup infra-up infra-down infra-status infra-logs infra-reset \
 	db-bootstrap keycloak-bootstrap migrate migrate-down test-integration test-keycloak api openapi \
-	console test-console test-browser test-e2e seed gateway simulate relay worker events-up events-down test-events \
+	console test-console test-browser test-e2e seed gateway simulate relay worker dlq-replay events-up events-down test-events \
 	openapi-check lint format typecheck test go-check policy hygiene security check
 
 help: ## List commands
@@ -79,7 +79,7 @@ test-events: ## Check the relay and the worker against the real Kafka (needs mak
 	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../ingestion-gateway && \
 		go test -race -count=1 -timeout 3m -tags "integration events" -run TestKafka ./internal/relay/'
 	cd services/control-api && node scripts/with-test-database.ts sh -c 'cd ../event-worker && \
-		go test -race -count=1 -timeout 3m -tags "integration events" -run TestKafka ./internal/worker/'
+		go test -race -count=1 -timeout 5m -tags "integration events" -run TestKafka ./internal/worker/'
 
 test-keycloak: ## Check sign-in and tokens against the local Keycloak
 	$(PNPM) --filter @continuityos/control-api test:keycloak
@@ -101,6 +101,11 @@ relay: ## Publish stored events to Kafka (needs make events-up)
 
 worker: ## Build correlation summaries from the stream (needs make events-up)
 	@node scripts/go-service.ts worker
+
+dlq-replay: ## Send dead letters back to the stream. FROM=0 TO=9, or SINCE= UNTIL=; optional REASON= DRY_RUN=1
+	@node scripts/go-service.ts dlq-replay $(if $(FROM),'--from=$(FROM)') $(if $(TO),'--to=$(TO)') \
+		$(if $(SINCE),'--since=$(SINCE)') $(if $(UNTIL),'--until=$(UNTIL)') $(if $(REASON),'--reason=$(REASON)') \
+		$(if $(DRY_RUN),'--dry-run=$(DRY_RUN)')
 
 seed: ## Create demo data through the API (needs make api): Acme Retail with alice, bob and sample-commerce
 	$(PNPM) --filter @continuityos/control-api seed

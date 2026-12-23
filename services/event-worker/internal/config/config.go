@@ -41,6 +41,12 @@ const (
 	evaluatorGroup = "continuityos-event-evaluator"
 )
 
+func explainSameTopic(r settings.Reader, events, deadLetters string) {
+	if events != "" && events == deadLetters {
+		r.Explain("KAFKA_TOPIC_EVENTS and KAFKA_TOPIC_DEAD_LETTER are the same, so the worker would read its own dead letters")
+	}
+}
+
 // Load reads the settings through lookup, which is os.LookupEnv outside tests.
 func Load(lookup func(string) (string, bool)) (Config, error) {
 	r := settings.NewReader(lookup, "worker", Forbidden)
@@ -60,9 +66,7 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 		r.Explain("KAFKA_CONSUMER_GROUP is " + evaluatorGroup + ", which belongs to a later service; in .env, change it to " +
 			"KAFKA_CONSUMER_GROUP=" + consumerGroup)
 	}
-	if cfg.EventsTopic != "" && cfg.EventsTopic == cfg.DeadLetterTopic {
-		r.Explain("KAFKA_TOPIC_EVENTS and KAFKA_TOPIC_DEAD_LETTER are the same, so the worker would read its own dead letters")
-	}
+	explainSameTopic(r, cfg.EventsTopic, cfg.DeadLetterTopic)
 	// The worker always works this way (ADR-0007, section 2). A setting that says otherwise is refused, rather
 	// than ignored.
 	r.OneOf("KAFKA_ACKS", "all")

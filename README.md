@@ -37,7 +37,7 @@ make gateway    # the ingestion gateway on http://127.0.0.1:8090
 make simulate   # sample checkouts, sent through a proxy that loses some answers
 make events-up  # Kafka, for the event stream; about 330 MB of memory
 make relay      # publishes stored events to Kafka
-make worker     # builds correlation summaries from the stream
+make worker     # builds correlation summaries from the stream; make dlq-replay retries what it gave up
 ```
 
 Open <http://localhost:3000> and sign in as `alice`, `bob` or `carol`. They share

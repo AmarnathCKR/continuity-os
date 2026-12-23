@@ -1,7 +1,7 @@
 # Event ingestion architecture
 
 **Partly built.** The ingestion gateway, its tables, agent credentials, the read API, the TypeScript SDK, the sample
-shop, Kafka, the relay and the event worker exist. Replaying dead letters and the console's event explorer do not
+shop, Kafka, the relay, the event worker and the replay of dead letters exist. The console's event explorer does not
 yet. This page describes the Milestone 2 design in
 [ADR-0006](../adr/0006-event-envelope.md),
 [ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md) and
@@ -17,6 +17,7 @@ flowchart LR
   K --> W[Event worker<br/>Go]
   W -- continuityos_worker --> P
   W -. permanent failures .-> D[continuity.events.dlq.v1]
+  D -. make dlq-replay .-> K
   B[Browser] --> C[Console :3000] --> A[Control API :8080]
   A -- continuityos_app --> P
 ```
