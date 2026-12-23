@@ -12,6 +12,8 @@ const securityHeaders = [
 ];
 
 const config: NextConfig = {
+  // Addresses hold correlation IDs, which are application data. `next dev` would print every one.
+  logging: false,
   poweredByHeader: false,
   reactStrictMode: true,
   // Source maps would publish server-side paths and code comments.

@@ -55,8 +55,8 @@ on the console's "Agent credentials" page, or through `/organizations/{org}/agen
   The revocation waits for batches already being written, then no event is accepted with it. It cannot
   be undone. A 503 means the outcome is unknown: send it again until it returns 200 with status
   `revoked`.
-- **What a leaked token sent:** `GET /organizations/{org}/events?credentialId={id}` lists the events it
-  accepted. Owners, admins, operators and engineers can read events. They cannot be deleted or quarantined yet.
+- **What a leaked token sent:** "Events it sent" on the credential in the console, or
+  `GET /organizations/{org}/events?credentialId={id}`. Owners, admins, operators and engineers can read events. They cannot be deleted or quarantined yet.
 - **Finding a leak:** `make security` and the pre-commit hook flag `cos_agent_` tokens in the repository
   (`.gitleaks.toml`), and so does CI's hygiene check.
 

@@ -7,7 +7,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, type ReactNode, useContext } from "react";
 import { callApi } from "../client/api.ts";
 import { keys } from "../client/query-keys.ts";
-import { canManageCredentials } from "../client/roles.ts";
+import { canManageCredentials, canReadEvents } from "../client/roles.ts";
 import { useIdParam } from "../client/route.ts";
 import { Loading, NotFound, QueryFailure } from "../components/states.tsx";
 import { AppHeader } from "./header.tsx";
@@ -84,6 +84,12 @@ function OrganizationNavigation({
   const pathname = usePathname();
   const base = `/organizations/${organization.id}`;
   const sections = [
+    ...(canReadEvents(organization.role)
+      ? [
+          { label: "Events", href: `${base}/events` },
+          { label: "Correlations", href: `${base}/correlations` },
+        ]
+      : []),
     { label: "Members", href: `${base}/members` },
     ...(canManageCredentials(organization.role)
       ? [{ label: "Agent credentials", href: `${base}/agent-credentials` }]
@@ -103,7 +109,7 @@ function OrganizationNavigation({
       aria-label="Organization sections"
       className="mt-3 border-b border-slate-200"
     >
-      <ul className="flex gap-4">
+      <ul className="flex flex-wrap gap-x-4">
         {items.map((item) => (
           <li key={item.href}>
             <Link

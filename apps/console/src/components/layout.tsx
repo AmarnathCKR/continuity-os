@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 export interface Crumb {
   readonly label: string;
@@ -32,14 +32,23 @@ export function Breadcrumbs({ items }: { items: readonly Crumb[] }) {
 
 export function Section({
   title,
+  titleRef,
   children,
 }: {
   title: string;
+  /** For a page that moves the focus here when what had it is gone. */
+  titleRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
   return (
     <section className="mt-8">
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2
+        ref={titleRef}
+        tabIndex={titleRef ? -1 : undefined}
+        className="text-lg font-semibold outline-none"
+      >
+        {title}
+      </h2>
       <div className="mt-3 space-y-4">{children}</div>
     </section>
   );

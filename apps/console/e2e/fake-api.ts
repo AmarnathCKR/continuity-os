@@ -2,8 +2,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   type AgentCredential,
   type ApiErrorBody,
+  type Correlation,
   type Environment,
   type Invitation,
+  type ListedEvent,
   type Member,
   OPERATIONS,
   type OperationId,
@@ -29,7 +31,12 @@ export interface RecordedCall {
 
 /** `lose` performs the request and then drops the answer, as a broken connection does. */
 type Reply =
-  | { readonly status: number; readonly json?: unknown }
+  | {
+      readonly status: number;
+      readonly json?: unknown;
+      /** JSON text, where `json` would round its numbers. */
+      readonly body?: string;
+    }
   | "abort"
   | "hold"
   | "lose";
@@ -67,6 +74,10 @@ export class FakeApi {
   readonly members: Member[] = [];
   readonly invitations: Invitation[] = [];
   readonly credentials: AgentCredential[] = [];
+  readonly events: ListedEvent[] = [];
+  readonly correlations: Correlation[] = [];
+  /** The `data` of events by record ID, as JSON text, so that its numbers stay exact. */
+  readonly data = new Map<string, string>();
   /** The signed-in user's ID, as GET /me returns it. */
   readonly me = randomUUID();
   /** Invitation tokens, which the API never returns again. */
@@ -240,6 +251,36 @@ export class FakeApi {
     return credential;
   }
 
+  /** An event that Shop's checkout sent, unless `changes` says otherwise. */
+  addEvent(
+    organizationId: string,
+    environmentId: string,
+    type: string,
+    time: string,
+    changes: Partial<ListedEvent> = {},
+    data = "{}",
+  ) {
+    const event = {
+      specversion: "1.0",
+      id: `e-${this.events.length + 1}`,
+      source: "/checkout",
+      type,
+      time,
+      correlationid: "order-1",
+      tenantid: organizationId,
+      projectid: randomUUID(),
+      systemid: randomUUID(),
+      environmentid: environmentId,
+      cosrecordid: randomUUID(),
+      cosreceivedtime: now,
+      cosclockskew: false,
+      ...changes,
+    } as ListedEvent;
+    this.events.push(event);
+    this.data.set(event.cosrecordid, data);
+    return event;
+  }
+
   /** The next matching request gets this reply instead of the normal one. */
   override(operation: OperationId, reply: Reply, organizationId?: string) {
     this.#overrides.push({
@@ -336,7 +377,9 @@ export class FakeApi {
     const reply = this.#answer(call);
     if (override === "lose") return route.abort("failed");
     // The browser may have cancelled a held request meanwhile; then there is no one to answer.
-    await route.fulfill(reply).catch(() => {});
+    await route
+      .fulfill({ contentType: "application/json", ...reply })
+      .catch(() => {});
   }
 
   #takeOverride(call: RecordedCall): Reply | undefined {
@@ -349,7 +392,11 @@ export class FakeApi {
     return index >= 0 ? this.#overrides.splice(index, 1)[0]?.reply : undefined;
   }
 
-  #answer(call: RecordedCall): { status: number; json: unknown } {
+  #answer(call: RecordedCall): {
+    status: number;
+    json?: unknown;
+    body?: string;
+  } {
     const org = call.path.organizationId ?? "";
     const owned = <T extends { id: string }>(items: T[]) =>
       items.filter((item) => this.#owner.get(item.id) === org);
@@ -521,6 +568,36 @@ export class FakeApi {
         });
         return { status: 200, json: credential };
       }
+      case "listEvents": {
+        const wanted = (name: string) => call.query.get(name);
+        const [from, to] = [wanted("from"), wanted("to")];
+        const found = this.events
+          .filter(
+            (item) =>
+              item.tenantid === org &&
+              matches(item.environmentid, wanted("environmentId")) &&
+              matches(item.type, wanted("type")) &&
+              matches(item.correlationid, wanted("correlationId")) &&
+              (from === null || Date.parse(item.time) >= Date.parse(from)) &&
+              (to === null || Date.parse(item.time) < Date.parse(to)),
+          )
+          .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+        return page(wanted("order") === "asc" ? found : found.reverse());
+      }
+      case "getEvent": {
+        const event = this.events.find(
+          (item) =>
+            item.tenantid === org && item.cosrecordid === call.path.recordId,
+        );
+        if (!event) return error(404, "NOT_FOUND", "Not found.");
+        const data = this.data.get(event.cosrecordid) ?? "{}";
+        return {
+          status: 200,
+          body: `{"event":${JSON.stringify(event).slice(0, -1)},"data":${data}},"credentialId":"${this.me}"}`,
+        };
+      }
+      case "listCorrelations":
+        return page(this.correlations);
       case "acceptInvitation": {
         const id = this.#tokens.get(String(body.token));
         const invitation = this.invitations.find((item) => item.id === id);

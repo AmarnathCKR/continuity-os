@@ -1,22 +1,17 @@
 "use client";
 
-import type {
-  AgentCredential,
-  Environment,
-  Service,
-  System,
-} from "@continuityos/api-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AgentCredential } from "@continuityos/api-client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { ApiError, callApi, outcomeUnknown } from "../client/api.ts";
+import { callApi, outcomeUnknown } from "../client/api.ts";
 import { formatDate } from "../client/dates.ts";
+import { eventsPath } from "../client/events.ts";
 import { useIdempotencyKey } from "../client/idempotency.ts";
-import { allPages, PAGE_SIZE, usePagedList } from "../client/paging.ts";
+import { PAGE_SIZE, usePagedList } from "../client/paging.ts";
 import { keys } from "../client/query-keys.ts";
 import { canManageCredentials } from "../client/roles.ts";
 import { useUser } from "../client/session.tsx";
-import { EnvironmentBadge } from "../components/badges.tsx";
 import { ConfirmDialog } from "../components/confirm-dialog.tsx";
 import {
   FormError,
@@ -25,55 +20,18 @@ import {
   SubmitButton,
   TextField,
 } from "../components/forms.tsx";
-import {
-  Announcement,
-  Breadcrumbs,
-  LoadMore,
-  Section,
-} from "../components/layout.tsx";
+import { Announcement, Breadcrumbs, Section } from "../components/layout.tsx";
 import { AlreadyShown, OneTimeValue } from "../components/one-time-value.tsx";
-import {
-  Empty,
-  ErrorNotice,
-  Loading,
-  QueryFailure,
-} from "../components/states.tsx";
+import { PagedList } from "../components/paged-list.tsx";
+import { Loading, QueryFailure } from "../components/states.tsx";
 import { useOrganization } from "./organization-shell.tsx";
-
-/** The most the API returns at once. */
-const LARGEST_PAGE = 100;
-
-/** Where credentials can be used: every system and environment of the organization. */
-interface Places {
-  readonly systems: readonly System[];
-  readonly environments: readonly Environment[];
-}
-
-function usePlaces(organizationId: string) {
-  return useQuery({
-    queryKey: keys.places(organizationId),
-    queryFn: async ({ signal }): Promise<Places> => {
-      const path = { organizationId };
-      const [systems, environments] = await Promise.all([
-        allPages((cursor) =>
-          callApi("listSystems", {
-            path,
-            query: { limit: LARGEST_PAGE, cursor },
-            signal,
-          }),
-        ),
-        allPages((cursor) =>
-          callApi("listEnvironments", {
-            path,
-            query: { limit: LARGEST_PAGE, cursor },
-            signal,
-          }),
-        ),
-      ]);
-      return { systems, environments };
-    },
-  });
-}
+import {
+  EnvironmentName,
+  EnvironmentOptions,
+  ServiceName,
+  usePlaces,
+  useServicesIn,
+} from "./places.tsx";
 
 /** Agent credentials: what producers send events with (ADR-0008). For owners and admins. */
 export function AgentCredentialsView() {
@@ -89,8 +47,6 @@ export function AgentCredentialsView() {
       }),
   );
   const manages = canManageCredentials(organization.role);
-  const refused =
-    credentials.error instanceof ApiError && credentials.error.forbidden;
 
   return (
     <>
@@ -110,37 +66,20 @@ export function AgentCredentialsView() {
       </p>
       <Section title="Credentials">
         {manages && <CreateCredential />}
-        {credentials.isPending ? (
-          <Loading label="Loading agent credentials…" />
-        ) : credentials.isError && (!credentials.data || refused) ? (
-          <QueryFailure
-            error={credentials.error}
-            what="the agent credentials of this organization"
-            onRetry={() => void credentials.refetch()}
-          />
-        ) : credentials.items.length === 0 ? (
-          <Empty>No agent credentials yet.</Empty>
-        ) : (
-          <>
-            {/* The rows stay: one may be saying that its revocation is not confirmed. */}
-            {credentials.isError && (
-              <ErrorNotice
-                error={credentials.error}
-                onRetry={() => void credentials.refetch()}
-              />
-            )}
+        <PagedList
+          list={credentials}
+          loading="Loading agent credentials…"
+          what="the agent credentials of this organization"
+          empty="No agent credentials yet."
+        >
+          {(items) => (
             <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
-              {credentials.items.map((credential) => (
+              {items.map((credential) => (
                 <CredentialRow key={credential.id} credential={credential} />
               ))}
             </ul>
-          </>
-        )}
-        <LoadMore
-          hasMore={credentials.hasNextPage}
-          loading={credentials.isFetchingNextPage}
-          onClick={() => void credentials.fetchNextPage()}
-        />
+          )}
+        </PagedList>
       </Section>
     </>
   );
@@ -152,7 +91,7 @@ function CreateCredential() {
   const { csrfToken } = useUser();
   const client = useQueryClient();
   const idempotency = useIdempotencyKey();
-  const places = usePlaces(organizationId);
+  const places = usePlaces();
   const environmentId = useId();
   const serviceId = useId();
   const start = useRef<HTMLDivElement>(null);
@@ -160,18 +99,7 @@ function CreateCredential() {
   const [environment, setEnvironment] = useState("");
   const [service, setService] = useState("");
 
-  const services = useQuery({
-    queryKey: keys.servicesIn(organizationId, environment),
-    queryFn: ({ signal }) =>
-      allPages((cursor) =>
-        callApi("listServices", {
-          path: { organizationId },
-          query: { environmentId: environment, limit: LARGEST_PAGE, cursor },
-          signal,
-        }),
-      ),
-    enabled: environment !== "",
-  });
+  const services = useServicesIn(environment, environment !== "");
 
   // `isPending` shows only after the next render. A double click is faster, and its second answer, without the
   // secret, would replace the first.
@@ -286,15 +214,7 @@ function CreateCredential() {
                 className="mt-1 block rounded-md border border-slate-300 bg-white px-3 py-2"
               >
                 <option value="">Choose an environment</option>
-                {places.data.systems
-                  .filter((system) => system.status === "active")
-                  .map((system) => (
-                    <SystemOptions
-                      key={system.id}
-                      system={system}
-                      environments={places.data.environments}
-                    />
-                  ))}
+                <EnvironmentOptions places={places.data} activeOnly />
               </select>
             </div>
             <div>
@@ -351,26 +271,6 @@ function CreateCredential() {
         )}
       </div>
     </FormSection>
-  );
-}
-
-function SystemOptions({
-  system,
-  environments,
-}: {
-  system: System;
-  environments: readonly Environment[];
-}) {
-  const own = environments.filter((item) => item.systemId === system.id);
-  if (own.length === 0) return null;
-  return (
-    <optgroup label={system.name}>
-      {own.map((item) => (
-        <option key={item.id} value={item.id}>
-          {item.name === item.kind ? item.name : `${item.name} (${item.kind})`}
-        </option>
-      ))}
-    </optgroup>
   );
 }
 
@@ -488,12 +388,30 @@ function CredentialRow({ credential }: { credential: AgentCredential }) {
           </button>
         )}
       </div>
-      <CredentialPlace credential={credential} />
+      <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+        <EnvironmentName environmentId={credential.environmentId} />
+        {credential.serviceId && (
+          <span>
+            only service{" "}
+            <ServiceName
+              environmentId={credential.environmentId}
+              serviceId={credential.serviceId}
+            />
+          </span>
+        )}
+      </p>
       <p className="mt-1 text-sm text-slate-600">
         Created {formatDate(credential.createdAt)} ·{" "}
         {credential.revokedAt
           ? `revoked ${formatDate(credential.revokedAt)}`
-          : `${credential.status === "expired" ? "expired" : "expires"} ${formatDate(credential.expiresAt)}`}
+          : `${credential.status === "expired" ? "expired" : "expires"} ${formatDate(credential.expiresAt)}`}{" "}
+        ·{" "}
+        <Link
+          href={eventsPath(organizationId, { credentialId: credential.id })}
+          className="text-blue-800 underline"
+        >
+          Events it sent
+        </Link>
       </p>
       {/* The dialog can be closed before the answer arrives. */}
       {!confirming && failure}
@@ -514,56 +432,5 @@ function CredentialRow({ credential }: { credential: AgentCredential }) {
         {confirming && failure}
       </ConfirmDialog>
     </li>
-  );
-}
-
-/** The names of where a credential works. The page is useful without them, so a failure shows IDs. */
-function CredentialPlace({ credential }: { credential: AgentCredential }) {
-  const organization = useOrganization();
-  const places = usePlaces(organization.id);
-  const services = useQuery({
-    queryKey: keys.servicesIn(organization.id, credential.environmentId),
-    queryFn: ({ signal }): Promise<Service[]> =>
-      allPages((cursor) =>
-        callApi("listServices", {
-          path: { organizationId: organization.id },
-          query: {
-            environmentId: credential.environmentId,
-            limit: LARGEST_PAGE,
-            cursor,
-          },
-          signal,
-        }),
-      ),
-    enabled: credential.serviceId !== null,
-  });
-  if (places.isPending) return null;
-  const environment = places.data?.environments.find(
-    (item) => item.id === credential.environmentId,
-  );
-  const system = places.data?.systems.find(
-    (item) => item.id === environment?.systemId,
-  );
-  return (
-    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
-      {environment ? (
-        <>
-          <EnvironmentBadge kind={environment.kind} />
-          <span>
-            {system ? `${system.name} / ` : ""}
-            {environment.name}
-          </span>
-        </>
-      ) : (
-        <span>Environment {credential.environmentId}</span>
-      )}
-      {credential.serviceId && (
-        <span>
-          only service{" "}
-          {services.data?.find((item) => item.id === credential.serviceId)
-            ?.name ?? credential.serviceId}
-        </span>
-      )}
-    </p>
   );
 }

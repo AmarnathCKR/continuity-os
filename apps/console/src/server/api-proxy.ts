@@ -3,8 +3,7 @@ import { errorResponse } from "./http.ts";
 
 /**
  * Control API operations the browser may call, as in docs/api/openapi.json without the base path.
- * A unit test fails when this list and that document differ, apart from health checks and
- * NOT_YET_OFFERED.
+ * A unit test fails when this list and that document differ, apart from health checks.
  */
 export const ALLOWED_OPERATIONS: readonly string[] = [
   "GET /me",
@@ -33,13 +32,6 @@ export const ALLOWED_OPERATIONS: readonly string[] = [
   "GET /organizations/{organizationId}/agent-credentials",
   "POST /organizations/{organizationId}/agent-credentials",
   "POST /organizations/{organizationId}/agent-credentials/{credentialId}/revoke",
-];
-
-/**
- * Documented operations the console does not offer until it has a page for them. The event explorer
- * arrives in Milestone 2, task 11b, which moves these to ALLOWED_OPERATIONS.
- */
-export const NOT_YET_OFFERED: readonly string[] = [
   "GET /organizations/{organizationId}/events",
   "GET /organizations/{organizationId}/events/{recordId}",
   "GET /organizations/{organizationId}/correlations",
@@ -50,6 +42,7 @@ const UUID = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const PATTERNS = ALLOWED_OPERATIONS.map((operation) => {
   const [method = "", template = ""] = operation.split(" ");
   return {
+    operation,
     method,
     pattern: new RegExp(`^${template.replaceAll(/\{\w+\}/g, UUID)}$`),
   };
@@ -57,10 +50,12 @@ const PATTERNS = ALLOWED_OPERATIONS.map((operation) => {
 
 /** True if the method and path, relative to the API base path, are offered. */
 export function isAllowed(method: string, path: string): boolean {
-  return PATTERNS.some(
-    (operation) => operation.method === method && operation.pattern.test(path),
-  );
+  return operationOf(method, path) !== undefined;
 }
+
+const operationOf = (method: string, path: string): string | undefined =>
+  PATTERNS.find((item) => item.method === method && item.pattern.test(path))
+    ?.operation;
 
 /** Request headers passed on. Cookies, authorization, forwarding and trace headers are not. */
 const FORWARDED_REQUEST_HEADERS = [
@@ -76,7 +71,13 @@ const FORWARDED_RESPONSE_HEADERS = [
 ];
 export const MAX_BODY_BYTES = 64 * 1024;
 /** API responses are paged JSON. Anything larger is refused rather than passed on. */
-const MAX_RESPONSE_BYTES = 1024 * 1024;
+export const MAX_RESPONSE_BYTES = 1024 * 1024;
+/**
+ * One event with its data can be larger. The gateway accepts at most 1 MiB (INGEST_MAX_EVENT_BYTES), and
+ * PostgreSQL writes numbers without exponents: `1e20,`, 5 bytes, comes back as 22.
+ */
+export const MAX_EVENT_RESPONSE_BYTES = 5 * 1024 * 1024;
+const EVENT_DETAIL = "GET /organizations/{organizationId}/events/{recordId}";
 
 /** Statuses that must not carry a body; `Response` refuses one. */
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
@@ -134,7 +135,12 @@ export async function forwardToApi(
       signal: AbortSignal.timeout(options.timeoutMs),
     });
     // Read within the time limit, so that a slow browser cannot receive a cut-off response.
-    responseBody = await readLimited(upstream.body, MAX_RESPONSE_BYTES);
+    responseBody = await readLimited(
+      upstream.body,
+      operationOf(request.method, options.path) === EVENT_DETAIL
+        ? MAX_EVENT_RESPONSE_BYTES
+        : MAX_RESPONSE_BYTES,
+    );
   } catch {
     return errorResponse(
       503,
