@@ -33,6 +33,8 @@ const COLUMNS = [
   "invited_by",
   "expires_at",
   "created_at",
+  // Decided by PostgreSQL, whose clock set the time: this process's can differ from it.
+  sql<boolean>`expires_at <= now()`.as("expired"),
 ] as const;
 
 interface InvitationRow {
@@ -43,16 +45,14 @@ interface InvitationRow {
   invited_by: string;
   expires_at: Date;
   created_at: Date;
+  expired: boolean;
 }
 
 const toInvitation = (row: InvitationRow): Invitation => ({
   id: row.id,
   email: row.email,
   role: row.role,
-  status:
-    row.status === "pending" && row.expires_at.getTime() <= Date.now()
-      ? "expired"
-      : row.status,
+  status: row.status === "pending" && row.expired ? "expired" : row.status,
   invitedBy: row.invited_by,
   expiresAt: row.expires_at.toISOString(),
   createdAt: row.created_at.toISOString(),
@@ -273,7 +273,7 @@ export function acceptInvitation(
         .execute();
       const invitation = await tx
         .selectFrom("invitations")
-        .select(["id", "email", "role", "status", "accepted_by", "expires_at"])
+        .select([...COLUMNS, "accepted_by"])
         .where("tenant_id", "=", organizationId)
         .where("id", "=", found.id)
         .forUpdate()
@@ -286,8 +286,7 @@ export function acceptInvitation(
         return organizationFor(tx, organizationId, actor.userId);
       if (invitation.status !== "pending")
         throw refuse(invitation.status.toUpperCase());
-      if (invitation.expires_at.getTime() <= Date.now())
-        throw refuse("EXPIRED");
+      if (invitation.expired) throw refuse("EXPIRED");
       if (actor.verifiedEmail?.toLowerCase() !== invitation.email)
         throw refuse("EMAIL_MISMATCH");
 

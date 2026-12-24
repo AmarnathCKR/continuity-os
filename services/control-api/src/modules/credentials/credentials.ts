@@ -43,6 +43,8 @@ const COLUMNS = [
   "created_at",
   "revoked_at",
   "revoked_by",
+  // Decided by PostgreSQL, whose clock set the time and which decides for the gateway too.
+  sql<boolean>`expires_at <= now()`.as("expired"),
 ] as const;
 
 interface CredentialRow {
@@ -56,6 +58,7 @@ interface CredentialRow {
   created_at: Date;
   revoked_at: Date | null;
   revoked_by: string | null;
+  expired: boolean;
 }
 
 const toCredential = (row: CredentialRow): AgentCredential => ({
@@ -66,11 +69,7 @@ const toCredential = (row: CredentialRow): AgentCredential => ({
   // The only value the table's check allows.
   scopes: row.scopes as "events:write"[],
   status:
-    row.revoked_at !== null
-      ? "revoked"
-      : row.expires_at.getTime() <= Date.now()
-        ? "expired"
-        : "active",
+    row.revoked_at !== null ? "revoked" : row.expired ? "expired" : "active",
   expiresAt: row.expires_at.toISOString(),
   createdBy: row.created_by,
   createdAt: row.created_at.toISOString(),

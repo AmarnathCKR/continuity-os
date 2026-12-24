@@ -100,6 +100,36 @@ test("an expired invitation can be replaced", async () => {
   assert.equal(statuses[second.body.invitation.id], "pending");
 });
 
+test("the database's clock alone decides whether an invitation has expired", async (t) => {
+  const minutes = 60_000;
+  for (const [name, difference] of [
+    ["behind", -10 * minutes],
+    ["ahead", 10 * minutes],
+  ] as const) {
+    const [over, valid] = [await invited(), await invited()];
+    await api.sql("UPDATE invitations SET expires_at = now() WHERE id = $1", [
+      over.invitation.id,
+    ]);
+    await api.sql(
+      "UPDATE invitations SET expires_at = now() + interval '5 minutes' WHERE id = $1",
+      [valid.invitation.id],
+    );
+    // Only this process's clock changes, as when it and the database's drift apart.
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + difference });
+    try {
+      const { body } = await api.send(owner, "GET", invitations());
+      const shown = (id: string) =>
+        body.items.find((item: { id: string }) => item.id === id)?.status;
+      assert.equal(shown(over.invitation.id), "expired", name);
+      assert.equal(shown(valid.invitation.id), "pending", name);
+      assert.equal((await accept(over.user, over.token)).status, 404, name);
+      assert.equal((await accept(valid.user, valid.token)).status, 200, name);
+    } finally {
+      t.mock.timers.reset();
+    }
+  }
+});
+
 test("invitations last the configured time", async () => {
   const { invitation } = await invited();
   const hours =
@@ -117,11 +147,12 @@ test("the invitee joins with the invited role, and it is audited", async () => {
   const read = await api.send(user, "GET", `/organizations/${organizationId}`);
   assert.equal(read.body.role, "engineer");
 
-  const [event] = await api.sql<{ actor_id: string }>(
-    "SELECT actor_id FROM audit_events WHERE tenant_id = $1 AND action = 'invitation.accepted'",
-    [organizationId],
-  );
-  assert.equal(event?.actor_id, user.id);
+  const audited = () =>
+    api.sql(
+      "SELECT id FROM audit_events WHERE tenant_id = $1 AND action = 'invitation.accepted' AND actor_id = $2",
+      [organizationId, user.id],
+    );
+  assert.equal((await audited()).length, 1);
   const [stored] = await api.sql<{ status: string; accepted_by: string }>(
     "SELECT status, accepted_by FROM invitations WHERE id = $1",
     [invitation.id],
@@ -132,6 +163,7 @@ test("the invitee joins with the invited role, and it is audited", async () => {
   const again = await accept(user, token);
   assert.equal(again.status, 200);
   assert.deepEqual(again.body, joined.body);
+  assert.equal((await audited()).length, 1);
 });
 
 test("every unusable invitation gets the same answer", async () => {
