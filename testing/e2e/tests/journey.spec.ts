@@ -1,50 +1,11 @@
-import { type Browser, expect, type Page, test } from "@playwright/test";
-import { readRootEnv } from "../../../scripts/root-env.ts";
+import { expect, test } from "@playwright/test";
+import { alerts, apiChange, idIn, keycloak, signedIn } from "./helpers.ts";
 
 /**
  * Milestone 1's outcome, end to end (docs/planning/milestone-1-control-plane.md, task 12): a user
  * signs in, creates an organization, invites a second user and registers sample-commerce with a
  * sandbox environment. No other organization's user can see or change it.
  */
-const { DEV_USER_PASSWORD = "" } = readRootEnv(["DEV_USER_PASSWORD"]);
-const CONSOLE = "http://localhost:3000";
-
-/** Fills in Keycloak's own sign-in form. */
-async function keycloak(page: Page, username: string) {
-  await page.locator("#username").fill(username);
-  await page.locator("#password").fill(DEV_USER_PASSWORD);
-  await page.locator("#password").press("Enter");
-}
-
-/** A browser of its own for one user, signed in on the home page. */
-async function signedIn(browser: Browser, username: string): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto("/");
-  await page.getByRole("link", { name: "Sign in" }).click();
-  await keycloak(page, username);
-  await expect(
-    page.getByRole("heading", { name: "Your organizations" }),
-  ).toBeVisible();
-  return page;
-}
-
-/** A change sent straight to the console's API, as a script in the user's browser could. */
-async function apiChange(page: Page, path: string, body: unknown) {
-  const session = (await (await page.request.get("/auth/session")).json()) as {
-    csrfToken: string;
-  };
-  return page.request.post(path, {
-    headers: {
-      origin: CONSOLE,
-      "x-csrf-token": session.csrfToken,
-      "idempotency-key": crypto.randomUUID(),
-    },
-    data: body,
-  });
-}
-
-const idIn = (url: string, segment: string) =>
-  new RegExp(`/${segment}/([0-9a-f-]{36})`).exec(url)?.[1] ?? "";
 
 test("an owner sets up an organization, a second user joins by invitation, and an outsider is refused", async ({
   browser,
@@ -133,9 +94,7 @@ test("an owner sets up an organization, a second user joins by invitation, and a
   const carol = await signedIn(browser, "carol");
   await expect(carol.getByText(name)).toHaveCount(0);
   await carol.goto(`/organizations/${organizationId}/systems/${systemId}`);
-  await expect(
-    carol.locator('[role="alert"]:not(#__next-route-announcer__)'),
-  ).toContainText("This organization was not found.");
+  await expect(alerts(carol)).toContainText("This organization was not found.");
   await expect(carol.getByText("sample-commerce")).toHaveCount(0);
   for (const path of [
     `/api/v1/organizations/${organizationId}`,

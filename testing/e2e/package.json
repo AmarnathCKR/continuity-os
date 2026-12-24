@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:e2e": "playwright test",
+    "test:e2e": "node ../../services/control-api/scripts/with-test-database.ts node scripts/run.ts",
     "typecheck": "../../node_modules/.bin/tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {

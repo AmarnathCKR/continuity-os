@@ -31,7 +31,8 @@ were stored, so the SDK sends the same request again. The gateway finds the even
 
 The command prints what happened, and fails if an event was not delivered, if two events share a record, or if no
 answer was lost. The producer cannot read events back, so the proof that each is stored exactly once is the
-gateway's integration test `TestLostAnswersStoreEveryEventOnce`, which runs this command and counts the rows.
+gateway's integration test `TestLostAnswersStoreEveryEventOnce`, which runs this command and counts the rows. The
+[end-to-end journey](../../testing/e2e/README.md) runs it too, and counts the events in the console.
 
 ## Settings
 

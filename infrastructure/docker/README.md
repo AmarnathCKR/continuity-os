@@ -2,4 +2,4 @@
 
 Service Dockerfiles.
 
-_Status: not started. Arrives in Milestone 1._
+_Status: not started. Nothing has needed it yet._

@@ -28,8 +28,9 @@ try {
         TEST_WORKER_DATABASE_URL: database.roleUrls.continuityos_worker,
       },
     });
-    for (const signal of ["SIGINT", "SIGTERM"] as const)
-      process.once(signal, () => child.kill(signal));
+    // SIGHUP: the terminal was closed.
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+      process.on(signal, () => child.kill(signal));
     child.once("error", reject);
     child.once("exit", (status) => resolve(status ?? 1));
   });
