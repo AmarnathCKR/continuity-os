@@ -1,9 +1,9 @@
 # Architecture overview
 
 The target architecture is in section 6 of the
-[specification](../../PROJECT_SPEC.md). This page describes what exists now: Milestone 1, the control
-plane. Its design is in [control plane architecture](control-plane.md). Milestone 2's accepted design, not built yet, is in
-[event ingestion architecture](event-ingestion.md).
+[specification](../../PROJECT_SPEC.md). This page describes what exists now: the control plane of
+Milestone 1 and the event ingestion of Milestone 2. Their designs are in
+[control plane architecture](control-plane.md) and [event ingestion architecture](event-ingestion.md).
 
 ```mermaid
 flowchart LR
@@ -15,18 +15,27 @@ flowchart LR
   A -- signing keys --> KC
   A -- continuityos_app --> PG[(PostgreSQL)]
   KC --> PG
+  S[Application + SDK] -- agent token --> G[Ingestion gateway :8090]
+  G -- continuityos_ingest --> PG
+  R[Relay] -- continuityos_relay --> PG
+  R --> K[Kafka :9092] --> W[Event worker]
+  W -- continuityos_worker --> PG
 ```
 
 - **PostgreSQL** holds two databases: `continuityos` and `keycloak`, each with its own role.
-- **Database roles:** services use `continuityos_app`, which cannot bypass row-level security.
+- **Database roles:** each service has a role of its own, and none can bypass row-level security.
   Migrations use `continuityos_migrator`, which owns the tables. The superuser only creates roles and
   databases.
 - **Tenant isolation:** organization data is in the `continuityos` schema with forced row-level
-  security. Queries return nothing unless the transaction sets its tenant.
+  security. Queries return nothing unless the transaction sets its tenant. The one role that reads across
+  organizations is the relay's: the queue and events' attributes, never their data
+  ([ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md#5-database-roles)).
 - **Token issuer:** Keycloak always issues tokens as `http://localhost:8081/realms/continuityos`,
   so the browser and the API see the same issuer.
 
-- **Control API:** a skeleton with health checks, the standard error format, logs, traces and metrics.
+### Control plane
+
+- **Control API:** health checks, the standard error format, logs, traces and metrics.
   Users can create, list, read and rename organizations.
 - **Authorization:** each request checks the caller's membership and role in the same transaction as
   its query. Changes also lock the membership, so access cannot be revoked halfway through.
@@ -55,5 +64,21 @@ flowchart LR
   with a confirmation before anything hard to undo. An invitation link carries its token in the URL
   fragment. The console removes it from the address at once; a signed-out invitee's token is kept
   encrypted on the console server during sign-in and accepted there.
+
+### Event ingestion
+
+- **Agent credentials:** owners and admins create one for an environment, and optionally one service. Its
+  token is shown once, only its hash is stored, and revoking it takes effect at once.
+- **Ingestion gateway:** checks the token, the limits and every event, then stores the accepted ones
+  before it answers. An event sent again is found and not stored twice.
+- **SDK:** the TypeScript SDK sends events in batches, and sends them again under the same IDs when an
+  answer is lost.
+- **Relay and Kafka:** the relay publishes stored events, without their data, at least once. If Kafka is
+  down, events wait in PostgreSQL and ingestion continues.
+- **Event worker:** compares each message with the stored event and keeps a summary of each correlation.
+  Repeats change nothing. What it cannot process goes to a dead-letter topic, and `make dlq-replay`
+  sends it back.
+- **Event explorer:** owners, admins, operators and engineers see events and timelines in the console.
+  Everything a producer chose is shown as text only.
 
 Application services run on the host during development and connect through `localhost`.

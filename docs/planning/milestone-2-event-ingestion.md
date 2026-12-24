@@ -1,6 +1,7 @@
 # Milestone 2 plan: event ingestion
 
-Status: planned. The plan was approved on 2026-12-21. Application code waits for the gate below.
+Status: complete. The gate below was met on 2026-12-21, and tasks 01 to 12 are done. `make test-e2e`
+runs the outcome below across the whole local stack.
 
 **Outcome:** a sample application sends events through the TypeScript SDK with a revocable agent
 credential. Retries never create duplicates, and members see each business transaction's events as a

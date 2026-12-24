@@ -1,12 +1,12 @@
 # Event ingestion architecture
 
-**Partly built.** The ingestion gateway, its tables, agent credentials, the read API, the TypeScript SDK, the sample
+**Built in Milestone 2.** The ingestion gateway, its tables, agent credentials, the read API, the TypeScript SDK, the sample
 shop, Kafka, the relay, the event worker and the replay of dead letters exist, and the console shows events and
-correlations. This page describes the Milestone 2 design in
+correlations. This page describes the design in
 [ADR-0006](../adr/0006-event-envelope.md),
 [ADR-0007](../adr/0007-ingestion-architecture-and-delivery.md) and
 [ADR-0008](../adr/0008-agent-credentials-and-ingestion-security.md). The
-[plan](../planning/milestone-2-event-ingestion.md) lists the tasks that build it.
+[plan](../planning/milestone-2-event-ingestion.md) lists the tasks that built it.
 
 ```mermaid
 flowchart LR

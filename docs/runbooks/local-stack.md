@@ -21,7 +21,9 @@
 | The API returns 503 for every token | It cannot fetch signing keys. Check that Keycloak is running and `OIDC_JWKS_URL` is correct. |
 | Keycloak is slow or restarts | Give the container runtime at least 4 GB of memory. |
 | Console pages show an error with "relation … does not exist" in the API log | The database predates a migration. Run `make migrate`. |
-| `make test-browser` or `make test-e2e` says a port is in use | They start their own console and API, and never reuse one that is running. Stop `make console` and `make api`. |
+| `make test-browser` or `make test-e2e` says a port is in use | They start their own servers, and never reuse one that is running. Stop `make console`, `make api` and `make gateway`. A relay or worker may keep running. |
+| `make test-e2e` says Kafka did not answer | Run `make events-up`. |
+| `make test-e2e` stops because a program names a missing setting | `.env` predates it. Run `make setup`. |
 | Playwright says a browser executable is missing | Run `corepack pnpm --filter @continuityos/console exec playwright install` once. |
 | Safari cannot sign in to the console | Safari refuses `__Host-` cookies on `http://localhost`. Use Chrome or Firefox locally. |
 | An invitation link answers "not sent from ContinuityOS" | The console was opened at another address than `CONSOLE_URL`, such as `127.0.0.1`. Open it at `CONSOLE_URL` and create the invitation again. |
@@ -182,6 +184,14 @@ table that the migration created.
 Integration tests create databases named `continuityos_test_*`, and the gateway's tests create roles
 named `test_gateway_*`, and remove them afterwards. If a run is killed, leftover ones are safe to drop:
 for a role, `DROP OWNED BY` it in each leftover database first, or drop those databases.
+
+`make test-e2e` also creates Kafka topics and a consumer group named `continuityos-e2e-*`. If they are left behind, they
+are safe to delete:
+
+```sh
+docker exec -e KAFKA_HEAP_OPTS=-Xmx128m continuityos-kafka-1 /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server kafka:19092 --delete --topic 'continuityos-e2e-.*'
+```
 
 ## Stopping
 

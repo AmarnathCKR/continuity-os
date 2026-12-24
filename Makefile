@@ -113,7 +113,7 @@ seed: ## Create demo data through the API (needs make api): Acme Retail with ali
 simulate: ## Send sample checkouts through a proxy that loses answers (needs make gateway and make seed). CHECKOUTS=20
 	@node apps/sample-commerce/src/main.ts $(CHECKOUTS)
 
-test-e2e: ## Build the console and run the Milestone 1 journey across the whole local stack
+test-e2e: ## Build the console and run the journeys across the whole local stack (needs make events-up)
 	$(PNPM) --filter @continuityos/console build
 	$(PNPM) --filter @continuityos/e2e test:e2e
 
