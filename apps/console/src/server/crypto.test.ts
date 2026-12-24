@@ -22,9 +22,16 @@ describe("SessionCipher", () => {
     const cipher = new SessionCipher(A);
     const stored = cipher.encrypt("value", "key-1");
     const [id, iv, body = ""] = stored.split(".");
-    const flipped = `${body.slice(0, -2)}${body.endsWith("A") ? "B" : "A"}${body.slice(-1)}`;
+    // Every byte in turn, of the text and of the tag. Altering the bytes always changes something; replacing a
+    // letter of the encoded text may not.
+    const altered = [...Buffer.from(body, "base64url").keys()].map((index) => {
+      const bytes = Buffer.from(body, "base64url");
+      bytes.writeUInt8(bytes.readUInt8(index) ^ 1, index);
+      return [`${id}.${iv}.${bytes.toString("base64url")}`, "key-1"] as const;
+    });
+    expect(altered).toHaveLength("value".length + 16);
     for (const [value, boundTo] of [
-      [`${id}.${iv}.${flipped}`, "key-1"],
+      ...altered,
       [stored, "key-2"],
       [`${stored}.extra`, "key-1"],
       ["nonsense", "key-1"],

@@ -464,6 +464,38 @@ test("an expired credential is shown as expired and can be revoked", async () =>
   assert.equal(revoked.body.status, "revoked");
 });
 
+test("the database's clock alone decides whether a credential has expired", async (t) => {
+  const { org, environmentId } = await setUp();
+  const over = (await create(org, { environmentId })).body.credential.id;
+  const valid = (await create(org, { environmentId })).body.credential.id;
+  await api.sql(
+    `UPDATE agent_credentials
+     SET created_at = now() - interval '1 day',
+       expires_at = CASE WHEN id = $1 THEN now() ELSE now() + interval '5 minutes' END
+     WHERE id IN ($1, $2)`,
+    [over, valid],
+  );
+  for (const difference of [-600_000, 600_000]) {
+    // Only this process's clock changes, as when it and the database's drift apart.
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + difference });
+    try {
+      const { body } = await api.send(alice, "GET", credentials(org));
+      assert.deepEqual(
+        body.items.map((item: { id: string; status: string }) => [
+          item.id,
+          item.status,
+        ]),
+        [
+          [valid, "active"],
+          [over, "expired"],
+        ],
+      );
+    } finally {
+      t.mock.timers.reset();
+    }
+  }
+});
+
 test("revoking an unknown credential is not found", async () => {
   const { org } = await setUp();
   const { status, body } = await revoke(org, MISSING);
