@@ -167,6 +167,13 @@ Replaying a range twice counts nothing twice, and deletes no dead letter. The
 | `continuityos_ingest` | Ingestion gateway (`make gateway`) | `INGEST_DATABASE_URL` |
 | `continuityos_relay` | Outbox relay (task 09). The one role that reads every tenant: event attributes and the queue, never `data` | `RELAY_DATABASE_URL` |
 | `continuityos_worker` | Event worker (`make worker`). It reads event attributes, never `data`, of the organization that each message names | `WORKER_DATABASE_URL` |
+| `continuityos_evaluator` | Contract evaluator (Milestone 3, task 06b). It reads events, `data` included, one organization at a time, and published contract versions. The second role that reaches every tenant: it may find and claim due deadlines while no organization is set, and change nothing else of them ([ADR-0014](../adr/0014-contract-evaluation.md), section 12) | `EVALUATOR_DATABASE_URL` |
+
+The worker and the evaluator each read and write only their own rows in `processed_events` and
+`consumer_attempts`: a restrictive policy compares each row's consumer with the session's role. Published
+contract versions and results cannot be changed or deleted by any role, the superuser included, through
+anything that fires triggers. Each organization has a random key secret, created with it, that only the
+evaluator can read.
 
 `SELECT continuityos.role_problems()` lists anything that would let the session bypass tenant isolation:
 a forbidden property of the role it logged in as or uses, or any other role it can become. An empty list

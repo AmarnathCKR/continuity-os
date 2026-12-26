@@ -454,10 +454,13 @@ test("the worker records each message once, only within the message's tenant", a
     );
 });
 
-test("only the worker can use consumer_attempts", async () => {
-  const upsert = `INSERT INTO consumer_attempts (consumer_group, topic, kafka_partition, committed_offset, attempts)
-    VALUES ('continuityos-correlation-projector', 'continuity.events.v1', 0, 42, 1)
-    ON CONFLICT (consumer_group, topic, kafka_partition) DO UPDATE
+// The evaluator uses it too, for its own rows only: contracts-roles.test.ts checks that.
+test("only the consumer roles can use consumer_attempts", async () => {
+  const upsert = `INSERT INTO consumer_attempts (consumer, consumer_group, topic, kafka_partition,
+      committed_offset, attempts)
+    VALUES ('correlation-projector', 'continuityos-correlation-projector', 'continuity.events.v1', 0,
+      42, 1)
+    ON CONFLICT (consumer, consumer_group, topic, kafka_partition) DO UPDATE
       SET attempts = consumer_attempts.attempts + 1, updated_at = now()`;
   await database.asRole("continuityos_worker", {}, (client) =>
     client.query(upsert),
@@ -469,12 +472,14 @@ test("only the worker can use consumer_attempts", async () => {
     "SELECT attempts FROM consumer_attempts",
   );
   assert.equal(row?.attempts, 2);
-  await assert.rejects(
-    database.asRole("continuityos_worker", {}, (client) =>
-      client.query("DELETE FROM consumer_attempts"),
-    ),
-    DENIED,
-  );
+  for (const role of ["continuityos_worker", "continuityos_evaluator"] as const)
+    await assert.rejects(
+      database.asRole(role, {}, (client) =>
+        client.query("DELETE FROM consumer_attempts"),
+      ),
+      DENIED,
+      role,
+    );
   for (const role of ["continuityos_ingest", "continuityos_relay"] as const)
     await assert.rejects(
       database.asRole(role, {}, (client) =>

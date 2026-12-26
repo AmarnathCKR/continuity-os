@@ -57,8 +57,8 @@ var needed = []struct{ table, privilege, columns string }{
 	{"correlation_summaries", "INSERT", "tenant_id environment_id correlation_id first_event_time last_event_time " +
 		"event_count latest_record_id latest_type"},
 	{"correlation_summaries", "UPDATE", "first_event_time last_event_time event_count latest_record_id latest_type updated_at"},
-	{"consumer_attempts", "SELECT", "consumer_group topic kafka_partition committed_offset attempts"},
-	{"consumer_attempts", "INSERT", "consumer_group topic kafka_partition committed_offset attempts"},
+	{"consumer_attempts", "SELECT", "consumer consumer_group topic kafka_partition committed_offset attempts"},
+	{"consumer_attempts", "INSERT", "consumer consumer_group topic kafka_partition committed_offset attempts"},
 	{"consumer_attempts", "UPDATE", "committed_offset attempts updated_at"},
 }
 
@@ -76,8 +76,14 @@ func checkGrants(ctx context.Context, conn *pgx.Conn) error {
 		}
 	}
 	var missing []string
+	var mapped bool
 	err := conn.QueryRow(ctx, missingGrants, tables, privileges, columns).Scan(&missing)
-	if code := sqlState(err); code == "42P01" || code == "42703" {
+	if err == nil {
+		// The database's restrictive policies let each role write only under the name it maps the role to. A
+		// different name here would have every message refused, and so dead-lettered (ADR-0014, section 12).
+		err = conn.QueryRow(ctx, `SELECT continuityos.current_consumer() IS NOT DISTINCT FROM $1`, consumer).Scan(&mapped)
+	}
+	if code := sqlState(err); code == "42P01" || code == "42703" || code == "42883" {
 		return &postgres.UnsafeSessionError{Problems: []string{"the event tables are not those of this version; run `make migrate`"}}
 	}
 	if err != nil {
@@ -85,6 +91,9 @@ func checkGrants(ctx context.Context, conn *pgx.Conn) error {
 	}
 	if len(missing) > 0 {
 		return &postgres.UnsafeSessionError{Problems: []string{"the role lacks " + strings.Join(missing, ", ") + "; run `make migrate`"}}
+	}
+	if !mapped {
+		return &postgres.UnsafeSessionError{Problems: []string{"the database does not let this role write as " + consumer}}
 	}
 	return nil
 }
@@ -97,11 +106,13 @@ func sqlState(err error) string {
 	return ""
 }
 
-// countStart adds one to the starts at this offset, or begins at one for another offset, or if fresh.
+// countStart adds one to the starts at this offset, or begins at one for another offset, or if fresh. Each consumer
+// has its own rows, and the database lets each role write only its own (ADR-0014, section 12).
 const countStart = `
-INSERT INTO continuityos.consumer_attempts AS a (consumer_group, topic, kafka_partition, committed_offset, attempts)
-VALUES ($1, $2, $3, $4, 1)
-ON CONFLICT (consumer_group, topic, kafka_partition) DO UPDATE SET
+INSERT INTO continuityos.consumer_attempts AS a (consumer, consumer_group, topic, kafka_partition, committed_offset,
+  attempts)
+VALUES ($6, $1, $2, $3, $4, 1)
+ON CONFLICT (consumer, consumer_group, topic, kafka_partition) DO UPDATE SET
   attempts = CASE WHEN a.committed_offset = excluded.committed_offset AND NOT $5 THEN a.attempts + 1 ELSE 1 END,
   committed_offset = excluded.committed_offset, updated_at = now()
 RETURNING attempts`
@@ -109,7 +120,7 @@ RETURNING attempts`
 // resetStarts notes that the message at this offset crashes nothing.
 const resetStarts = `
 UPDATE continuityos.consumer_attempts SET attempts = 0, updated_at = now()
-WHERE consumer_group = $1 AND topic = $2 AND kafka_partition = $3 AND committed_offset = $4`
+WHERE consumer = $5 AND consumer_group = $1 AND topic = $2 AND kafka_partition = $3 AND committed_offset = $4`
 
 const readStored = `
 SELECT id::text, tenant_id::text, project_id::text, system_id::text, environment_id::text,
@@ -168,7 +179,7 @@ func (w *worker) apply(ctx context.Context, m Message, v value) (e stored, appli
 			}
 		}
 		if m.First {
-			_, err = tx.Exec(ctx, resetStarts, w.cfg.ConsumerGroup, w.cfg.EventsTopic, m.Partition, m.Offset)
+			_, err = tx.Exec(ctx, resetStarts, w.cfg.ConsumerGroup, w.cfg.EventsTopic, m.Partition, m.Offset, consumer)
 		}
 		return err
 	})

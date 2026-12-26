@@ -40,7 +40,10 @@ export interface TestDatabase {
 }
 
 export type IngestionRole =
-  "continuityos_ingest" | "continuityos_relay" | "continuityos_worker";
+  | "continuityos_ingest"
+  | "continuityos_relay"
+  | "continuityos_worker"
+  | "continuityos_evaluator";
 
 /** Creates an empty, migrated database that only the calling test file uses. */
 export async function createTestDatabase(): Promise<TestDatabase> {
@@ -54,6 +57,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     "INGEST_DATABASE_URL",
     "RELAY_DATABASE_URL",
     "WORKER_DATABASE_URL",
+    "EVALUATOR_DATABASE_URL",
   ]);
   for (const key of [
     "DATABASE_URL",
@@ -61,6 +65,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     "INGEST_DATABASE_URL",
     "RELAY_DATABASE_URL",
     "WORKER_DATABASE_URL",
+    "EVALUATOR_DATABASE_URL",
   ] as const)
     if (!env[key])
       throw new Error(
@@ -85,6 +90,7 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     continuityos_ingest: on(env.INGEST_DATABASE_URL ?? "", name),
     continuityos_relay: on(env.RELAY_DATABASE_URL ?? "", name),
     continuityos_worker: on(env.WORKER_DATABASE_URL ?? "", name),
+    continuityos_evaluator: on(env.EVALUATOR_DATABASE_URL ?? "", name),
   };
 
   await query(maintenanceUrl, `CREATE DATABASE ${name} TEMPLATE template0`);

@@ -4,13 +4,16 @@ import { test } from "node:test";
 import type { Role } from "../database-schema.ts";
 import { hasPermission, type Permission } from "./permissions.ts";
 
-/** The rows of the permission table in section 4 of an ADR, with its role columns. */
-function matrix(file: string): { roles: Role[]; rows: string[][] } {
+/** The rows of the permission table in an ADR's permissions section, with its role columns. */
+function matrix(
+  file: string,
+  heading = "### 4. Permissions",
+): { roles: Role[]; rows: string[][] } {
   const adr = readFileSync(
     new URL(`../../../../docs/adr/${file}`, import.meta.url),
     "utf8",
   );
-  const section = adr.split("### 4. Permissions")[1]?.split("###")[0] ?? "";
+  const section = adr.split(heading)[1]?.split("###")[0] ?? "";
   const [header = [], , ...rows] = section
     .split("\n")
     .filter((line) => line.startsWith("|"))
@@ -49,6 +52,18 @@ test("the permissions ADR-0008 adds match it", () => {
   assert.deepEqual(
     rows.map(([permission]) => permission),
     ["credentials:manage", "events:read"],
+  );
+  assertMatches(roles, rows);
+});
+
+test("the contract permissions ADR-0015 adds match it", () => {
+  const { roles, rows } = matrix(
+    "0015-contract-permissions.md",
+    "### 1. Permissions",
+  );
+  assert.deepEqual(
+    rows.map(([permission]) => permission),
+    ["contracts:read", "contracts:write", "contracts:publish"],
   );
   assertMatches(roles, rows);
 });

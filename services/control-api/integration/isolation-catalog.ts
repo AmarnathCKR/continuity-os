@@ -6,7 +6,7 @@ const WITHOUT_TENANT = new Set([
   TENANT_ROOT,
   "users",
   "user_idempotency_keys",
-  // Kafka positions only; its policy is for the worker alone (ADR-0007, section 4).
+  // Kafka positions only; each consumer sees its own rows (ADR-0007, section 4; ADR-0014, section 12).
   "consumer_attempts",
   "schema_migrations",
 ]);
@@ -18,6 +18,7 @@ export const RUNTIME_ROLES = [
   "continuityos_ingest",
   "continuityos_relay",
   "continuityos_worker",
+  "continuityos_evaluator",
 ] as const;
 
 /**
@@ -29,17 +30,74 @@ const RELAY_EXCEPTION: ReadonlyMap<string, string> = new Map([
   ["event_inbox.relay_reads_events", "r"],
   ["event_outbox.relay_drains_queue", "*"],
 ]);
+/**
+ * The second cross-tenant exception (ADR-0014, section 12): the evaluator finds and claims due deadlines
+ * of every tenant, only while no tenant is set. A trigger limits what such an update may change.
+ */
+const EVALUATOR_EXCEPTION: ReadonlyMap<string, string> = new Map([
+  // r is SELECT, w is UPDATE.
+  ["contract_deadlines.evaluator_finds_deadlines", "r"],
+  ["contract_deadlines.evaluator_claims_deadlines", "w"],
+]);
+const ONLY_BEFORE_TENANT =
+  /^\(?(?:continuityos\.)?current_tenant_id\(\) IS NULL\)?$/;
+/**
+ * Restrictive policies that tie each consumer role to its own records. Restrictive policies only narrow
+ * what the permissive ones allow, so these are safe whatever they compare, but each is still reviewed.
+ */
+const OWN_CONSUMER = new Set([
+  "processed_events.own_consumer",
+  "consumer_attempts.own_consumer",
+]);
+/**
+ * Triggers that hold for every role, the superuser included, and so must exist and be enabled:
+ * published versions and results never change, deadlines are only claimed across tenants, contracts
+ * target allowed environments, evaluation state needs a published version, and each organization gets
+ * a key secret.
+ */
+const REQUIRED_TRIGGERS = [
+  "contracts.contracts_target_kind",
+  "contracts.contracts_no_truncate",
+  "contract_versions.contract_versions_guard",
+  "contract_versions.contract_versions_no_truncate",
+  "invariant_evaluations.invariant_evaluations_insert_only",
+  "invariant_evaluations.invariant_evaluations_no_truncate",
+  "invariant_evaluations.invariant_evaluations_published",
+  "contract_deadlines.contract_deadlines_claim_only",
+  "contract_rule_keys.contract_rule_keys_published",
+  "contract_instances.contract_instances_published",
+  "contract_correlations.contract_correlations_published",
+  "contract_version_tracking.contract_version_tracking_published",
+  "organizations.create_contract_key_secret",
+] as const;
+const CURRENT_CONSUMER =
+  /^\(?consumer = (?:continuityos\.)?current_consumer\(\)\)?$/;
 /** Lookups before the tenant is known. They must match nothing once a tenant is set. */
 const PRE_TENANT = new Set([
   "memberships.own_memberships",
   "invitations.by_token",
   "agent_credentials.by_agent_token_hash",
 ]);
-/** Tables whose tenant policy is for one role only, so that other roles cannot list their rows. */
-const SINGLE_ROLE_TENANT_POLICY: Readonly<Record<string, string>> = {
-  agent_credentials: "continuityos_app",
+/**
+ * Tables whose policies are each for one role only, so that other roles cannot list their rows. Any other
+ * policy on these tables, apart from the named exceptions above, is a problem.
+ */
+const SINGLE_ROLE_POLICIES: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+> = {
+  agent_credentials: { tenant_isolation: "continuityos_app" },
+  // The control API sees drafts; the evaluator sees published versions only.
+  contract_versions: {
+    tenant_isolation: "continuityos_app",
+    evaluator_reads_published: "continuityos_evaluator",
+  },
 };
-const WORKER_ONLY = "consumer_attempts";
+/** consumer_attempts has no tenant: one permissive policy per consumer role. */
+const CONSUMER_ATTEMPTS = "consumer_attempts";
+const CONSUMER_ATTEMPTS_POLICIES: Readonly<Record<string, string>> = {
+  worker_only: "continuityos_worker",
+  evaluator_only: "continuityos_evaluator",
+};
 // PostgreSQL prints policy expressions fully parenthesized, so a leading "((a) AND " means the whole
 // expression is a conjunction with `a` in it: an OR at the top would print differently.
 const CURRENT_TENANT = String.raw`tenant_id = (?:continuityos\.)?current_tenant_id\(\)`;
@@ -56,6 +114,9 @@ const BEFORE_TENANT =
 export const EXPECTED_GRANTS: readonly string[] = [
   "continuityos_app INSERT agent_credentials(created_by,environment_id,expires_at,name,service_id,tenant_id,token_hash)",
   "continuityos_app INSERT audit_events",
+  "continuityos_app INSERT contract_key_secrets(tenant_id)",
+  "continuityos_app INSERT contract_versions(change_summary,checksum,contract_id,created_by,document,source,tenant_id,updated_by,version)",
+  "continuityos_app INSERT contracts(created_by,environment_id,name,process,project_id,system_id,tenant_id)",
   "continuityos_app INSERT environments",
   "continuityos_app INSERT idempotency_keys",
   "continuityos_app INSERT invitations",
@@ -68,10 +129,14 @@ export const EXPECTED_GRANTS: readonly string[] = [
   "continuityos_app INSERT user_idempotency_keys",
   "continuityos_app INSERT users",
   "continuityos_app SELECT agent_credentials(created_at,created_by,environment_id,expires_at,id,name,revoked_at,revoked_by,scopes,service_id,tenant_id)",
+  "continuityos_app SELECT contract_version_tracking",
+  "continuityos_app SELECT contract_versions",
+  "continuityos_app SELECT contracts",
   "continuityos_app SELECT correlation_summaries",
   "continuityos_app SELECT environments",
   "continuityos_app SELECT event_inbox",
   "continuityos_app SELECT idempotency_keys",
+  "continuityos_app SELECT invariant_evaluations",
   "continuityos_app SELECT invitations",
   "continuityos_app SELECT memberships",
   "continuityos_app SELECT organizations",
@@ -82,6 +147,7 @@ export const EXPECTED_GRANTS: readonly string[] = [
   "continuityos_app SELECT user_idempotency_keys",
   "continuityos_app SELECT users",
   "continuityos_app UPDATE agent_credentials(revoked_at,revoked_by)",
+  "continuityos_app UPDATE contract_versions(change_summary,checksum,document,reviewer_note,revision,source,state,updated_at,updated_by)",
   "continuityos_app UPDATE idempotency_keys(created_at,expires_at,request_hash,response_body,response_status)",
   "continuityos_app UPDATE invitations(accepted_by,status,updated_at)",
   "continuityos_app UPDATE memberships(role,status,updated_at)",
@@ -90,6 +156,44 @@ export const EXPECTED_GRANTS: readonly string[] = [
   "continuityos_app UPDATE systems(name,owner,status,tags,updated_at)",
   "continuityos_app UPDATE user_idempotency_keys(created_at,expires_at,request_hash,response_body,response_status)",
   "continuityos_app UPDATE users(display_name,email,updated_at)",
+  "continuityos_evaluator DELETE contract_correlations",
+  "continuityos_evaluator DELETE contract_deadlines",
+  "continuityos_evaluator DELETE contract_instances",
+  "continuityos_evaluator DELETE contract_rule_evidence",
+  "continuityos_evaluator DELETE contract_rule_keys",
+  "continuityos_evaluator DELETE evaluator_dead_letters",
+  "continuityos_evaluator INSERT consumer_attempts",
+  "continuityos_evaluator INSERT contract_correlations",
+  "continuityos_evaluator INSERT contract_deadlines",
+  "continuityos_evaluator INSERT contract_instances",
+  "continuityos_evaluator INSERT contract_rule_evidence",
+  "continuityos_evaluator INSERT contract_rule_keys",
+  "continuityos_evaluator INSERT contract_version_tracking",
+  "continuityos_evaluator INSERT contract_watermarks",
+  "continuityos_evaluator INSERT evaluator_dead_letters",
+  "continuityos_evaluator INSERT invariant_evaluations",
+  "continuityos_evaluator INSERT processed_events",
+  "continuityos_evaluator SELECT consumer_attempts",
+  "continuityos_evaluator SELECT contract_correlations",
+  "continuityos_evaluator SELECT contract_deadlines(attempts,claimed_until,contract_version_id,correlation_id,cutoff,id,instance_id,kind,next_check_at,parked,tenant_id)",
+  "continuityos_evaluator SELECT contract_instances",
+  "continuityos_evaluator SELECT contract_key_secrets",
+  "continuityos_evaluator SELECT contract_rule_evidence",
+  "continuityos_evaluator SELECT contract_rule_keys",
+  "continuityos_evaluator SELECT contract_version_tracking",
+  "continuityos_evaluator SELECT contract_versions(checksum,contract_id,document,effective_at,id,state,tenant_id,version)",
+  "continuityos_evaluator SELECT contract_watermarks",
+  "continuityos_evaluator SELECT contracts(environment_id,id,name,process,project_id,system_id,tenant_id)",
+  "continuityos_evaluator SELECT evaluator_dead_letters",
+  "continuityos_evaluator SELECT event_inbox",
+  "continuityos_evaluator SELECT invariant_evaluations",
+  "continuityos_evaluator SELECT processed_events",
+  "continuityos_evaluator UPDATE consumer_attempts(attempts,committed_offset,updated_at)",
+  "continuityos_evaluator UPDATE contract_correlations(cutoff,first_received_at,last_received_at,missing_key_invariants,started_invariants,updated_at)",
+  "continuityos_evaluator UPDATE contract_deadlines(attempts,claimed_until,cutoff,next_check_at,parked)",
+  "continuityos_evaluator UPDATE contract_instances(cutoff,latest_sequence,updated_at)",
+  "continuityos_evaluator UPDATE contract_version_tracking(tracked,untracked,updated_at)",
+  "continuityos_evaluator UPDATE contract_watermarks(through,updated_at)",
   "continuityos_ingest INSERT event_inbox(causation_id,clock_skew,content_hash,correlation_id,credential_id,data,envelope,environment_id,event_id,event_time,project_id,received_at,sequence,service_id,source,system_id,tenant_id,traceparent,type)",
   "continuityos_ingest INSERT event_outbox(record_id,tenant_id)",
   "continuityos_ingest SELECT agent_credentials(environment_id,expires_at,id,revoked_at,scopes,service_id,tenant_id,token_hash)",
@@ -199,6 +303,17 @@ export async function findIsolationProblems(
   }
 
   problems.push(...(await policyProblems(url)));
+  const triggers = await query<{ name: string }>(
+    url,
+    `SELECT c.relname || '.' || t.tgname AS name
+     FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+     WHERE c.relnamespace = 'continuityos'::regnamespace AND NOT t.tgisinternal
+       AND t.tgenabled = 'O'`,
+  );
+  const enabled = new Set(triggers.map(({ name }) => name));
+  for (const trigger of REQUIRED_TRIGGERS)
+    if (!enabled.has(trigger))
+      problems.push(`${trigger}: trigger is missing or not always enabled`);
   problems.push(...(await grantProblems(url)));
   problems.push(...(await roleProblems(database)));
 
@@ -237,6 +352,7 @@ async function policyProblems(url: string): Promise<string[]> {
     table: string;
     name: string;
     command: string;
+    permissive: boolean;
     roles: string[];
     qual: string | null;
     check: string | null;
@@ -244,6 +360,7 @@ async function policyProblems(url: string): Promise<string[]> {
   }>(
     url,
     `SELECT c.relname AS table, p.polname AS name, p.polcmd AS command,
+       p.polpermissive AS permissive,
        ARRAY(
          SELECT CASE WHEN r = 0 THEN 'public' ELSE pg_get_userbyid(r) END
          FROM unnest(p.polroles) AS r ORDER BY 1
@@ -264,12 +381,37 @@ async function policyProblems(url: string): Promise<string[]> {
     const key = `${policy.table}.${policy.name}`;
     const report = (problem: string) =>
       problems.push(`${policy.table}: policy ${policy.name} ${problem}`);
-    if (policy.table === WORKER_ONLY) {
-      if (!onlyFor(policy.roles, "continuityos_worker"))
-        report("must apply to continuityos_worker only");
+    if (OWN_CONSUMER.has(key)) {
+      if (policy.permissive) report("must be restrictive");
+      if (policy.command !== "*") report("has the wrong command");
+      if (!onlyFor(policy.roles, "public")) report("must apply to every role");
+      if (
+        !CURRENT_CONSUMER.test(policy.qual ?? "") ||
+        !CURRENT_CONSUMER.test(policy.check ?? "")
+      )
+        report("must compare the consumer with current_consumer()");
+      continue;
+    }
+    if (policy.table === CONSUMER_ATTEMPTS) {
+      const role = CONSUMER_ATTEMPTS_POLICIES[policy.name];
+      if (role === undefined) report("is not a reviewed policy");
+      else if (!onlyFor(policy.roles, role))
+        report(`must apply to ${role} only`);
       continue;
     }
     if (!policy.tenant_table) continue;
+    const evaluatorCommand = EVALUATOR_EXCEPTION.get(key);
+    if (evaluatorCommand !== undefined) {
+      if (!onlyFor(policy.roles, "continuityos_evaluator"))
+        report("must apply to continuityos_evaluator only");
+      if (policy.command !== evaluatorCommand) report("has the wrong command");
+      if (
+        !ONLY_BEFORE_TENANT.test(policy.qual ?? "") ||
+        (policy.check !== null && !ONLY_BEFORE_TENANT.test(policy.check))
+      )
+        report("must apply only while no tenant is set");
+      continue;
+    }
     const relayCommand = RELAY_EXCEPTION.get(key);
     if (relayCommand !== undefined) {
       if (!onlyFor(policy.roles, "continuityos_relay"))
@@ -289,9 +431,13 @@ async function policyProblems(url: string): Promise<string[]> {
     const condition = policy.command === "a" ? policy.check : policy.qual;
     if (condition === null || !compares(condition) || !compares(policy.check))
       report("ignores the tenant");
-    const role = SINGLE_ROLE_TENANT_POLICY[policy.table];
-    if (role !== undefined && !onlyFor(policy.roles, role))
-      report(`must apply to ${role} only`);
+    const reviewed = SINGLE_ROLE_POLICIES[policy.table];
+    if (reviewed !== undefined) {
+      const role = reviewed[policy.name];
+      if (role === undefined) report("is not a reviewed policy");
+      else if (!onlyFor(policy.roles, role))
+        report(`must apply to ${role} only`);
+    }
   }
   return problems;
 }
@@ -351,6 +497,22 @@ async function grantProblems(url: string): Promise<string[]> {
      FROM unnest(ARRAY['INSERT']) AS action
      WHERE has_any_column_privilege('continuityos_relay', 'continuityos.event_inbox', action)
        OR has_any_column_privilege('continuityos_relay', 'continuityos.event_outbox', action)
+     UNION ALL
+     SELECT format('%s can change results', role)
+     FROM unnest($1::text[]) AS role
+     WHERE has_table_privilege(role, 'continuityos.invariant_evaluations', 'DELETE, TRUNCATE')
+       OR has_any_column_privilege(role, 'continuityos.invariant_evaluations', 'UPDATE')
+     UNION ALL
+     SELECT format('%s can read key secrets', role)
+     FROM unnest($1::text[]) AS role
+     WHERE role <> 'continuityos_evaluator'
+       AND has_any_column_privilege(role, 'continuityos.contract_key_secrets', 'SELECT')
+     UNION ALL
+     SELECT format('%s can write contracts', role)
+     FROM unnest($1::text[]) AS role
+     WHERE role <> 'continuityos_app'
+       AND (has_any_column_privilege(role, 'continuityos.contracts', 'INSERT, UPDATE')
+         OR has_any_column_privilege(role, 'continuityos.contract_versions', 'INSERT, UPDATE'))
      UNION ALL
      SELECT 'continuityos_relay can change a queue row''s tenant'
      WHERE has_any_column_privilege('continuityos_relay', 'continuityos.event_outbox', 'UPDATE')
