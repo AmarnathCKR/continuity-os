@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./grammar": "./src/grammar.ts"
   },
   "scripts": {
     "typecheck": "../../node_modules/.bin/tsc --noEmit -p tsconfig.json",
