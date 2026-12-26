@@ -16,6 +16,7 @@ services:
       INGEST_DB_PASSWORD: ${INGEST_DB_PASSWORD:?run make setup}
       RELAY_DB_PASSWORD: ${RELAY_DB_PASSWORD:?run make setup}
       WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?run make setup}
+      EVALUATOR_DB_PASSWORD: ${EVALUATOR_DB_PASSWORD:?run make setup}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:

@@ -80,7 +80,24 @@ test("the isolation rules detect unsafe tables", async () => {
        CREATE VIEW owner_rights AS SELECT id FROM organizations;
        CREATE MATERIALIZED VIEW snapshot AS SELECT id FROM organizations;
        DROP POLICY relay_reads_events ON event_inbox;
-       CREATE POLICY relay_reads_events ON event_inbox USING (true);`,
+       CREATE POLICY relay_reads_events ON event_inbox USING (true);
+
+       -- The evaluator's exception widened, a consumer policy loosened, and contract rules broken.
+       ALTER POLICY evaluator_finds_deadlines ON contract_deadlines USING (true);
+       DROP POLICY evaluator_claims_deadlines ON contract_deadlines;
+       CREATE POLICY evaluator_claims_deadlines ON contract_deadlines TO continuityos_evaluator
+         USING (current_tenant_id() IS NULL);
+       DROP POLICY own_consumer ON processed_events;
+       CREATE POLICY own_consumer ON processed_events FOR SELECT USING (true);
+       ALTER POLICY own_consumer ON consumer_attempts TO continuityos_worker;
+       ALTER TABLE invariant_evaluations DISABLE TRIGGER invariant_evaluations_insert_only;
+       DROP TRIGGER contract_deadlines_claim_only ON contract_deadlines;
+       CREATE POLICY anything_else ON consumer_attempts TO continuityos_relay USING (true);
+       CREATE POLICY worker_reads_versions ON contract_versions FOR SELECT TO continuityos_worker
+         USING (tenant_id = current_tenant_id());
+       GRANT SELECT ON contract_key_secrets TO continuityos_worker;
+       GRANT UPDATE (result) ON invariant_evaluations TO continuityos_evaluator;
+       GRANT INSERT ON contracts TO continuityos_evaluator;`,
     );
     await query(
       unsafe.adminUrl,
@@ -105,6 +122,19 @@ test("the isolation rules detect unsafe tables", async () => {
       "event_inbox: policy relay_reads_events must apply to continuityos_relay only",
       "agent_credentials: policy tenant_isolation must apply to continuityos_app only",
       "consumer_attempts: policy worker_only must apply to continuityos_worker only",
+      "consumer_attempts: policy anything_else is not a reviewed policy",
+      "contract_deadlines: policy evaluator_finds_deadlines must apply only while no tenant is set",
+      "contract_deadlines: policy evaluator_claims_deadlines has the wrong command",
+      "processed_events: policy own_consumer must be restrictive",
+      "processed_events: policy own_consumer has the wrong command",
+      "processed_events: policy own_consumer must compare the consumer with current_consumer()",
+      "consumer_attempts: policy own_consumer must apply to every role",
+      "invariant_evaluations.invariant_evaluations_insert_only: trigger is missing or not always enabled",
+      "contract_deadlines.contract_deadlines_claim_only: trigger is missing or not always enabled",
+      "contract_versions: policy worker_reads_versions is not a reviewed policy",
+      "continuityos_worker can read key secrets",
+      "continuityos_evaluator can change results",
+      "continuityos_evaluator can write contracts",
       "agent_credentials: policy by_agent_token_hash must apply only before a tenant is set",
       "unexpected grant: continuityos_worker UPDATE event_inbox(type)",
       "unexpected grant: PUBLIC TRUNCATE event_inbox",

@@ -243,7 +243,7 @@ func (w *worker) forgetStarts(ctx context.Context, m Message) bool {
 	if err := w.reconnect(ctx); err != nil {
 		return false
 	}
-	_, err := w.conn.Exec(ctx, resetStarts, w.cfg.ConsumerGroup, w.cfg.EventsTopic, m.Partition, m.Offset)
+	_, err := w.conn.Exec(ctx, resetStarts, w.cfg.ConsumerGroup, w.cfg.EventsTopic, m.Partition, m.Offset, consumer)
 	return err == nil
 }
 
@@ -275,7 +275,8 @@ func (w *worker) attempt(ctx context.Context, m Message, p *progress) (err error
 	}
 	if m.First && !p.counted {
 		var starts int
-		err := w.conn.QueryRow(ctx, countStart, w.cfg.ConsumerGroup, w.cfg.EventsTopic, m.Partition, m.Offset, p.interrupted).
+		err := w.conn.QueryRow(ctx, countStart, w.cfg.ConsumerGroup, w.cfg.EventsTopic, m.Partition, m.Offset, p.interrupted,
+			consumer).
 			Scan(&starts)
 		if sqlState(err) == "42501" {
 			return w.refusal(ctx, outage(err))

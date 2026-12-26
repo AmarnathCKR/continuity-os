@@ -26,6 +26,7 @@ try {
         TEST_INGEST_DATABASE_URL: database.roleUrls.continuityos_ingest,
         TEST_RELAY_DATABASE_URL: database.roleUrls.continuityos_relay,
         TEST_WORKER_DATABASE_URL: database.roleUrls.continuityos_worker,
+        TEST_EVALUATOR_DATABASE_URL: database.roleUrls.continuityos_evaluator,
       },
     });
     // SIGHUP: the terminal was closed.

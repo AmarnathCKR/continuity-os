@@ -870,6 +870,16 @@ func TestTheWorkerDoesNotStartWithAnUnsafeSession(t *testing.T) {
 	db.Exec(t, "REVOKE INSERT ON continuityos.processed_events FROM continuityos_worker")
 	t.Cleanup(func() { db.Exec(t, "GRANT INSERT ON continuityos.processed_events TO continuityos_worker") })
 	refuses("a missing grant", db.WorkerURL, "INSERT on processed_events.record_id")
+	db.Exec(t, "GRANT INSERT ON continuityos.processed_events TO continuityos_worker")
+	consumerFor := func(worker string) string {
+		return `CREATE OR REPLACE FUNCTION continuityos.current_consumer() RETURNS text LANGUAGE sql STABLE
+			RETURN CASE current_user WHEN 'continuityos_worker' THEN '` + worker + `'
+			WHEN 'continuityos_evaluator' THEN 'contract-evaluator' END`
+	}
+	db.Exec(t, consumerFor("contract-evaluator"))
+	t.Cleanup(func() { db.Exec(t, consumerFor("correlation-projector")) })
+	refuses("a database that maps the worker to another consumer", db.WorkerURL, "write as correlation-projector")
+	db.Exec(t, consumerFor("correlation-projector"))
 	db.Exec(t, "ALTER TABLE continuityos.consumer_attempts RENAME TO test_renamed")
 	t.Cleanup(func() { db.Exec(t, "ALTER TABLE continuityos.test_renamed RENAME TO consumer_attempts") })
 	refuses("a missing table", db.WorkerURL, "make migrate")

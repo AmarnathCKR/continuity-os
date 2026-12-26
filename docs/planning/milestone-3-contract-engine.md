@@ -174,11 +174,13 @@ Areas: `services/control-api` `modules/contracts`, OpenAPI, API client.
   versions; validate a document without saving it; publish a version.
 - **Drafts:** saving needs the draft's revision number, so two editors cannot overwrite each other unnoticed. Each save
   is audited.
-- **Publishing** names the checksum that was reviewed, and a draft changed since gives 409. It refuses an event type
-  that would appear in more than 20 current rules, and it lasts at most 5 s. It resolves the target's
-  project, system and environment to registered IDs, freezes the version and writes an audit record. An unknown target,
-  or an environment that is not of kind `sandbox`, `development` or `test`, gives 422 with the field. Publishing twice
-  changes nothing.
+- **Creating a contract** resolves its target's project, system and environment to registered IDs, which never change
+  (task 03 stores them on the contract). An unknown target, or an environment that is not of kind `sandbox`,
+  `development` or `test`, gives 422 with the field. Later drafts may be invalid but keep that target.
+- **Publishing** names the checksum that was reviewed, and a draft changed since gives 409. It checks that the version
+  still names the contract's target, refuses an event type that would appear in more than 20 current rules, lasts at
+  most 5 s, freezes the version and writes an audit record. The database refuses any other change in the same update,
+  and records the session's user as publisher. Publishing twice changes nothing.
 - **Limits:** `TENANT_MAX_ACTIVE_CONTRACTS` (100) published contracts per organization, counted under the organization
   lock.
 - **Tenancy:** another organization's contract is 404, and every role is tested against every route.

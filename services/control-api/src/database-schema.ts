@@ -202,6 +202,81 @@ interface CorrelationSummariesTable {
   latest_type: ColumnType<string, never, never>;
 }
 
+/** A contract's identity and target, fixed when it is created (ADR-0013, section 5). */
+interface ContractsTable {
+  id: ImmutableDefault<string>;
+  tenant_id: Immutable<string>;
+  project_id: Immutable<string>;
+  system_id: Immutable<string>;
+  environment_id: Immutable<string>;
+  name: Immutable<string>;
+  process: Immutable<string>;
+  created_by: Immutable<string>;
+  created_at: ColumnType<Date, never, never>;
+}
+
+/**
+ * A version. Publishing sets state and reviewer_note and changes nothing else; the database sets the
+ * publisher from the session's user, published_at and effective_at, and refuses any later change
+ * (ADR-0013, section 5).
+ */
+interface ContractVersionsTable {
+  id: ImmutableDefault<string>;
+  tenant_id: Immutable<string>;
+  contract_id: Immutable<string>;
+  version: Immutable<number>;
+  state: ColumnType<"draft" | "published", never, "published">;
+  revision: ColumnType<number, never, number>;
+  source: string;
+  /** The normalized form, or null for a draft that does not validate. */
+  document: ColumnType<
+    Record<string, unknown> | null,
+    string | null,
+    string | null
+  >;
+  checksum: string | null;
+  schema_version: ColumnType<string, never, never>;
+  change_summary: string | null;
+  created_by: Immutable<string>;
+  created_at: ColumnType<Date, never, never>;
+  updated_by: string;
+  updated_at: ColumnType<Date, never, Date>;
+  published_by: ColumnType<string | null, never, never>;
+  published_at: ColumnType<Date | null, never, never>;
+  effective_at: ColumnType<Date | null, never, never>;
+  reviewer_note: ColumnType<string | null, never, string | null>;
+}
+
+/** Results, which the control API only reads (ADR-0014, section 9). */
+interface InvariantEvaluationsTable {
+  id: ColumnType<string, never, never>;
+  tenant_id: ColumnType<string, never, never>;
+  contract_version_id: ColumnType<string, never, never>;
+  invariant_id: ColumnType<string, never, never>;
+  instance_id: ColumnType<string, never, never>;
+  sequence: ColumnType<number, never, never>;
+  result: ColumnType<
+    "pass" | "fail" | "indeterminate" | "not_applicable",
+    never,
+    never
+  >;
+  reason: ColumnType<string | null, never, never>;
+  correlation_id: ColumnType<string | null, never, never>;
+  evidence_refs: ColumnType<string[], never, never>;
+  evidence_count: ColumnType<number, never, never>;
+  supersedes: ColumnType<string | null, never, never>;
+  evaluated_at: ColumnType<Date, never, never>;
+}
+
+/** What a version tracks, and what it no longer tracks because of its limit (ADR-0014, section 11). */
+interface ContractVersionTrackingTable {
+  tenant_id: ColumnType<string, never, never>;
+  contract_version_id: ColumnType<string, never, never>;
+  /** Bigints, which node-postgres returns as text. */
+  tracked: ColumnType<string, never, never>;
+  untracked: ColumnType<string, never, never>;
+}
+
 export interface Database {
   organizations: OrganizationsTable;
   users: UsersTable;
@@ -216,6 +291,10 @@ export interface Database {
   agent_credentials: AgentCredentialsTable;
   event_inbox: EventInboxTable;
   correlation_summaries: CorrelationSummariesTable;
+  contracts: ContractsTable;
+  contract_versions: ContractVersionsTable;
+  invariant_evaluations: InvariantEvaluationsTable;
+  contract_version_tracking: ContractVersionTrackingTable;
   idempotency_keys: IdempotencyKeysTable;
   user_idempotency_keys: UserIdempotencyKeysTable;
 }
