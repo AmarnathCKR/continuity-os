@@ -1,6 +1,6 @@
 # Milestone 3 plan: contract engine
 
-Status: proposed. Application code waits for the gate below.
+Status: approved. The gate below was met on 2026-12-26; no task has started.
 
 **Outcome:** a team publishes a versioned contract for its order checkout. ContinuityOS checks every checkout against
 it and records `pass`, `fail`, `indeterminate` or `not_applicable`, with the events that prove the result. A valid
@@ -96,9 +96,10 @@ Added to the [ADR-0004 matrix](../adr/0004-tenant-isolation-and-api-routing.md#4
 
 ## Gate before application code
 
-- [ ] ADR-0013, ADR-0014 and ADR-0015 accepted by the repository owner
-- [ ] Tasks and acceptance criteria below approved
-- [ ] The new dependency approved: [`yaml`](https://www.npmjs.com/package/yaml) for TypeScript (ISC, no dependencies)
+- [x] [ADR-0013](../adr/0013-contracts.md), [ADR-0014](../adr/0014-contract-evaluation.md) and
+  [ADR-0015](../adr/0015-contract-permissions.md) accepted by the repository owner (2026-12-26)
+- [x] Tasks and acceptance criteria below approved (2026-12-26; revised the same day after review)
+- [x] The new dependency approved (2026-12-26): [`yaml`](https://www.npmjs.com/package/yaml) for TypeScript (ISC, no dependencies)
 - [x] Local-only, zero-cost development confirmed
 
 ## Tasks
@@ -326,7 +327,7 @@ Answered on 2026-12-26:
 - **Roles:** as the specification says. Owners and admins publish, engineers write drafts, operators and viewers read.
 - **Event data:** the evaluator reads events, including `data`, one organization at a time.
 
-Proposed here, and settled in the ADRs:
+Settled in the ADRs:
 
 - **`maxDuplicatePayments`** counts captures beyond the first, so 0 means at most one. This resolves the roadmap's
   open issue.

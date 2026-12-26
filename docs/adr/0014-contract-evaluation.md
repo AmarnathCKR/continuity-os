@@ -1,6 +1,6 @@
 # ADR-0014: Contract evaluation
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-26
 - Decision owners: Repository owner
 - Related issue/PR: Milestone 3, [task 01](../planning/milestone-3-contract-engine.md)
