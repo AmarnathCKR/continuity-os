@@ -5,7 +5,13 @@ import type { Problem } from "./problems.ts";
 import { checkDocument } from "./validate.ts";
 
 export { canonicalJson, checksum, type Json } from "./canonical.ts";
-export { MAX_DEPTH, MAX_DOCUMENT_BYTES } from "./document.ts";
+export {
+  MAX_DEPTH,
+  MAX_DOCUMENT_BYTES,
+  type Position,
+  positionOf,
+  positionsIn,
+} from "./document.ts";
 export { MAX_PROBLEMS, type Problem, type ProblemCode } from "./problems.ts";
 export { API_VERSION, KIND, LIMITS } from "./validate.ts";
 

@@ -426,6 +426,122 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organizationId}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contracts of an organization, newest first */
+        get: operations["listContracts"];
+        put?: never;
+        /**
+         * Create a contract and its first draft
+         * @description The document must validate as version 1. Its target's project and system are registered slugs, and its environment a registered name in that system, of kind sandbox, development or test; they are fixed for the contract's life. A project has one contract of each name. An organization has at most 1000 contracts. Problems are returned as `CONTRACT_VALIDATION_FAILED` with each problem's code, path, line and column.
+         */
+        post: operations["createContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/contracts/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a contract document without saving it
+         * @description With `contractId`, as a version of that contract: by default its draft, or else the next version. Without it, as a new contract. Saves nothing and always answers 200 with the problems found.
+         */
+        post: operations["validateContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/contracts/{contractId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A contract, with its published version and draft */
+        get: operations["getContract"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/contracts/{contractId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A contract's versions, newest first */
+        get: operations["listContractVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/contracts/{contractId}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One version, with its text, normalized document and problems */
+        get: operations["getContractVersion"];
+        /**
+         * Save the draft, or start the next version's draft
+         * @description Saving the existing draft needs the `revision` you read; another save in between gives `REVISION_CONFLICT`. Starting a draft takes the next version number, without `revision`. A document with problems is saved and returned with them, but cannot be published. A contract has at most 100 versions.
+         */
+        put: operations["saveContractDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organizationId}/contracts/{contractId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the draft you reviewed
+         * @description `revision` and `checksum` are those you reviewed: a draft changed since, even in its comments, gives `CHECKSUM_MISMATCH`. Publishing makes the version immutable, and it takes effect 10 s later. Publishing a published version with its revision and checksum changes nothing. A reviewed draft whose target has since changed, for example to an archived project, gives `CONTRACT_VALIDATION_FAILED`. An organization has at most `TENANT_MAX_ACTIVE_CONTRACTS` contracts with a published version, and an event type may be used by at most 20 rules of its contracts' current versions.
+         */
+        post: operations["publishContractVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -439,8 +555,110 @@ export type components = {
                 details?: {
                     path: string;
                     code: string;
+                    line?: number;
+                    column?: number;
                 }[];
             };
+        };
+        ContractProblemInput: {
+            code: string;
+            /** @description A JSON Pointer into the document; keys that cannot be shown are `*` */
+            path: string;
+            line: number;
+            column: number;
+        };
+        ContractInput: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            systemId: string;
+            /** Format: uuid */
+            environmentId: string;
+            process: string;
+            /** @description The target's current slugs and environment name */
+            target: {
+                project: string;
+                system: string;
+                environment: string;
+                process: string;
+            };
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The latest published version, in force from `effectiveAt` */
+            published: {
+                version: number;
+                checksum: string;
+                /** Format: date-time */
+                effectiveAt: string;
+            } | null;
+            draft: {
+                version: number;
+                revision: number;
+                valid: boolean;
+            } | null;
+        };
+        ContractVersionInput: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contractId: string;
+            version: number;
+            /** @enum {string} */
+            state: "draft" | "published";
+            revision: number;
+            valid: boolean;
+            /** @description SHA-256 of the normalized document; null when it does not validate */
+            checksum: string | null;
+            changeSummary: string | null;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+            publishedBy: string | null;
+            publishedAt: string | null;
+            effectiveAt: string | null;
+            reviewerNote: string | null;
+        };
+        ContractVersionDetailInput: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contractId: string;
+            version: number;
+            /** @enum {string} */
+            state: "draft" | "published";
+            revision: number;
+            valid: boolean;
+            /** @description SHA-256 of the normalized document; null when it does not validate */
+            checksum: string | null;
+            changeSummary: string | null;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+            publishedBy: string | null;
+            publishedAt: string | null;
+            effectiveAt: string | null;
+            reviewerNote: string | null;
+            source: string;
+            /** @description The normalized document, or null when it does not validate */
+            document: {
+                [key: string]: unknown;
+            } | null;
+            problems: components["schemas"]["ContractProblemInput"][];
         };
         AgentCredentialInput: {
             /** Format: uuid */
@@ -681,8 +899,110 @@ export type components = {
                 details?: {
                     path: string;
                     code: string;
+                    line?: number;
+                    column?: number;
                 }[];
             };
+        };
+        ContractProblem: {
+            code: string;
+            /** @description A JSON Pointer into the document; keys that cannot be shown are `*` */
+            path: string;
+            line: number;
+            column: number;
+        };
+        Contract: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            projectId: string;
+            /** Format: uuid */
+            systemId: string;
+            /** Format: uuid */
+            environmentId: string;
+            process: string;
+            /** @description The target's current slugs and environment name */
+            target: {
+                project: string;
+                system: string;
+                environment: string;
+                process: string;
+            };
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The latest published version, in force from `effectiveAt` */
+            published: {
+                version: number;
+                checksum: string;
+                /** Format: date-time */
+                effectiveAt: string;
+            } | null;
+            draft: {
+                version: number;
+                revision: number;
+                valid: boolean;
+            } | null;
+        };
+        ContractVersion: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contractId: string;
+            version: number;
+            /** @enum {string} */
+            state: "draft" | "published";
+            revision: number;
+            valid: boolean;
+            /** @description SHA-256 of the normalized document; null when it does not validate */
+            checksum: string | null;
+            changeSummary: string | null;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+            publishedBy: string | null;
+            publishedAt: string | null;
+            effectiveAt: string | null;
+            reviewerNote: string | null;
+        };
+        ContractVersionDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contractId: string;
+            version: number;
+            /** @enum {string} */
+            state: "draft" | "published";
+            revision: number;
+            valid: boolean;
+            /** @description SHA-256 of the normalized document; null when it does not validate */
+            checksum: string | null;
+            changeSummary: string | null;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+            publishedBy: string | null;
+            publishedAt: string | null;
+            effectiveAt: string | null;
+            reviewerNote: string | null;
+            source: string;
+            /** @description The normalized document, or null when it does not validate */
+            document: {
+                [key: string]: unknown;
+            } | null;
+            problems: components["schemas"]["ContractProblem"][];
         };
         AgentCredential: {
             /** Format: uuid */
@@ -2118,6 +2438,330 @@ export interface operations {
                         items: components["schemas"]["Correlation"][];
                         nextCursor: string | null;
                     };
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listContracts: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                projectId?: string;
+                systemId?: string;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Contract"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    createContract: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The contract in YAML or JSON, at most 64 KiB of UTF-8. Stored as written and shown as text. */
+                    source: string;
+                    changeSummary?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contract"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    validateContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The contract in YAML or JSON, at most 64 KiB of UTF-8. Stored as written and shown as text. */
+                    source: string;
+                    /** Format: uuid */
+                    contractId?: string;
+                    version?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        valid: boolean;
+                        problems: components["schemas"]["ContractProblem"][];
+                        checksum: string | null;
+                        document: {
+                            [key: string]: unknown;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+                contractId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contract"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    listContractVersions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                organizationId: string;
+                contractId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ContractVersion"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    getContractVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+                contractId: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractVersionDetail"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    saveContractDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+                contractId: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The contract in YAML or JSON, at most 64 KiB of UTF-8. Stored as written and shown as text. */
+                    source: string;
+                    changeSummary?: string;
+                    revision?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractVersionDetail"];
+                };
+            };
+            /** @description Default Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractVersionDetail"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    publishContractVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: string;
+                contractId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    /** @description The revision you reviewed, which covers the text and its comments */
+                    revision: number;
+                    checksum: string;
+                    reviewerNote?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Default Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractVersion"];
                 };
             };
             /** @description Default Response */

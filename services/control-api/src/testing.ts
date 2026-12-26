@@ -34,6 +34,7 @@ export const TEST_ENV: Readonly<Record<string, string>> = {
   INVITATION_TTL_HOURS: "72",
   AGENT_CREDENTIAL_TTL_DAYS: "90",
   TENANT_MAX_REGISTERED_SERVICES: "100",
+  TENANT_MAX_ACTIVE_CONTRACTS: "100",
 };
 
 export interface MetricPoint {

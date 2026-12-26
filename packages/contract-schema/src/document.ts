@@ -281,3 +281,34 @@ class Converter {
     return { kind: "null", position };
   }
 }
+
+/**
+ * A lookup of positions by JSON Pointer, from one parse: the position of the value at a path, or of its
+ * nearest ancestor that exists, so that problems found outside this package (an unknown target, a version
+ * that does not match) still point at a line. The start of the document when the text does not parse.
+ */
+export function positionsIn(text: string): (path: string) => Position {
+  const parsed = parseText(text);
+  if (!parsed.ok) return () => START;
+  const root = parsed.root;
+  return (path) => {
+    let node: Node = root;
+    for (const raw of path.split("/").slice(1)) {
+      const segment = raw.replaceAll("~1", "/").replaceAll("~0", "~");
+      const next: Node | undefined =
+        node.kind === "map"
+          ? node.entries.find((entry) => entry.key === segment)?.value
+          : node.kind === "seq" && /^(0|[1-9][0-9]*)$/.test(segment)
+            ? node.items[Number(segment)]
+            : undefined;
+      if (next === undefined) break;
+      node = next;
+    }
+    return node.position;
+  };
+}
+
+/** One position; see positionsIn, which parses once for any number of paths. */
+export function positionOf(text: string, path: string): Position {
+  return positionsIn(text)(path);
+}

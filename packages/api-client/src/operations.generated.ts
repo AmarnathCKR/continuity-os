@@ -125,5 +125,37 @@ export const OPERATIONS = {
   "listCorrelations": {
     "method": "GET",
     "path": "/api/v1/organizations/{organizationId}/correlations"
+  },
+  "listContracts": {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organizationId}/contracts"
+  },
+  "createContract": {
+    "method": "POST",
+    "path": "/api/v1/organizations/{organizationId}/contracts"
+  },
+  "validateContract": {
+    "method": "POST",
+    "path": "/api/v1/organizations/{organizationId}/contracts/validate"
+  },
+  "getContract": {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organizationId}/contracts/{contractId}"
+  },
+  "listContractVersions": {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organizationId}/contracts/{contractId}/versions"
+  },
+  "getContractVersion": {
+    "method": "GET",
+    "path": "/api/v1/organizations/{organizationId}/contracts/{contractId}/versions/{version}"
+  },
+  "saveContractDraft": {
+    "method": "PUT",
+    "path": "/api/v1/organizations/{organizationId}/contracts/{contractId}/versions/{version}"
+  },
+  "publishContractVersion": {
+    "method": "POST",
+    "path": "/api/v1/organizations/{organizationId}/contracts/{contractId}/publish"
   }
 } as const;

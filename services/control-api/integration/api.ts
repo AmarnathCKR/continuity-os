@@ -11,10 +11,10 @@ export interface User {
 }
 
 /** The real API on a real database. Only token verification is replaced: the token is a user name. */
-export async function createTestApi() {
+export async function createTestApi(settings: Record<string, string> = {}) {
   const database = await createTestDatabase();
   const tenants = database.open({ DB_POOL_MAX: "10" });
-  const testApp = await createTestApp({}, undefined, {
+  const testApp = await createTestApp(settings, undefined, {
     database: tenants,
     verifyToken: async (token) => {
       if (token === "invalid") throw new AppError("UNAUTHENTICATED");

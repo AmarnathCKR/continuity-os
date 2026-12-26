@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   ALLOWED_OPERATIONS,
+  bodyLimitFor,
   forwardToApi,
   isAllowed,
   MAX_BODY_BYTES,
+  MAX_DOCUMENT_BODY_BYTES,
   MAX_EVENT_RESPONSE_BYTES,
   MAX_RESPONSE_BYTES,
 } from "./api-proxy.ts";
@@ -36,6 +38,8 @@ describe("isAllowed", () => {
     ["PATCH", `/organizations/${ID}/systems/${ID}`],
     ["POST", `/organizations/${ID}/agent-credentials/${ID}/revoke`],
     ["GET", `/organizations/${ID}/events/${ID}`],
+    ["POST", `/organizations/${ID}/contracts/validate`],
+    ["PUT", `/organizations/${ID}/contracts/${ID}/versions/12`],
   ])("%s %s is allowed", (method, path) => {
     expect(isAllowed(method, path)).toBe(true);
   });
@@ -51,8 +55,31 @@ describe("isAllowed", () => {
     ["DELETE", `/organizations/${ID}/agent-credentials/${ID}`],
     ["POST", `/organizations/${ID}/events`],
     ["DELETE", `/organizations/${ID}/events/${ID}`],
+    // A version is a number, and every other parameter an ID.
+    ["GET", `/organizations/${ID}/contracts/${ID}/versions/0`],
+    ["GET", `/organizations/${ID}/contracts/${ID}/versions/${ID}`],
+    ["GET", `/organizations/${ID}/contracts/12/versions/1`],
+    ["GET", `/organizations/${ID}/contracts/${ID}/versions/12345678901`],
   ])("%s %s is refused", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);
+  });
+});
+
+describe("bodyLimitFor", () => {
+  test("contract documents may be larger than other bodies", () => {
+    expect(
+      bodyLimitFor("PUT", `/organizations/${ID}/contracts/${ID}/versions/2`),
+    ).toBe(MAX_DOCUMENT_BODY_BYTES);
+    expect(
+      bodyLimitFor("POST", `/organizations/${ID}/contracts/validate`),
+    ).toBe(MAX_DOCUMENT_BODY_BYTES);
+    expect(
+      bodyLimitFor("POST", `/organizations/${ID}/contracts/${ID}/publish`),
+    ).toBe(MAX_BODY_BYTES);
+    expect(bodyLimitFor("POST", `/organizations/${ID}/projects`)).toBe(
+      MAX_BODY_BYTES,
+    );
+    expect(bodyLimitFor("POST", "/not-offered")).toBe(MAX_BODY_BYTES);
   });
 });
 

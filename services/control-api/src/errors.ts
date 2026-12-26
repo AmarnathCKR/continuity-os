@@ -111,6 +111,52 @@ const ERRORS = {
     message:
       "The environment has reached its limit of active agent credentials. Revoke one first.",
   },
+  CONTRACT_VALIDATION_FAILED: {
+    status: 422,
+    errorClass: "validation",
+    message:
+      "The contract document is not valid. Each detail names a problem, its path, and its line and column.",
+  },
+  CONTRACT_EXISTS: {
+    status: 409,
+    errorClass: "conflict",
+    message: "The project already has a contract with this name.",
+  },
+  CONTRACT_LIMIT_REACHED: {
+    status: 409,
+    errorClass: "conflict",
+    message:
+      "The organization has reached a limit on contracts: on all contracts, or, when publishing a first version, on contracts with a published version.",
+  },
+  VERSION_LIMIT_REACHED: {
+    status: 409,
+    errorClass: "conflict",
+    message: "The contract has reached its limit of versions.",
+  },
+  VERSION_CONFLICT: {
+    status: 409,
+    errorClass: "conflict",
+    message:
+      "This version cannot be changed. Only the contract's draft can be saved or published, and only the next version can be started.",
+  },
+  REVISION_CONFLICT: {
+    status: 409,
+    errorClass: "conflict",
+    message:
+      "The draft has changed, or been started, since you read it. Read it again, then save your changes.",
+  },
+  CHECKSUM_MISMATCH: {
+    status: 409,
+    errorClass: "conflict",
+    message:
+      "The draft has changed since it was reviewed, if only in its comments. Review the current draft, then publish it.",
+  },
+  RULE_LIMIT_REACHED: {
+    status: 409,
+    errorClass: "conflict",
+    message:
+      "An event type would be used by more rules in the organization's contracts than are allowed.",
+  },
   IDEMPOTENCY_KEY_REUSED: {
     status: 409,
     errorClass: "conflict",
@@ -155,7 +201,13 @@ const ERRORS = {
 
 export type ErrorCode = keyof typeof ERRORS;
 
-const errorDetail = z.object({ path: z.string(), code: z.string() });
+const errorDetail = z.object({
+  path: z.string(),
+  code: z.string(),
+  // For problems in a document the client sent, such as a contract (ADR-0013, section 1).
+  line: z.int().min(1).optional(),
+  column: z.int().min(1).optional(),
+});
 export type ErrorDetail = z.infer<typeof errorDetail>;
 
 export const errorEnvelope = z

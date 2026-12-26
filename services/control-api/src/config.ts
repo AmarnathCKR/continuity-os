@@ -53,6 +53,8 @@ const configSchema = z.object({
   IDEMPOTENCY_KEY_RETENTION_HOURS: z.coerce.number().int().min(1).max(720),
   // Counted under the organization lock, so parallel requests cannot exceed it (ADR-0004).
   TENANT_MAX_REGISTERED_SERVICES: z.coerce.number().int().min(1).max(10_000),
+  // Contracts with a published version, also counted under the organization lock (ADR-0013, section 8).
+  TENANT_MAX_ACTIVE_CONTRACTS: z.coerce.number().int().min(1).max(1_000),
   OTEL_TRACES_EXPORTER: exporter.default("none"),
   OTEL_METRICS_EXPORTER: exporter.default("none"),
 });

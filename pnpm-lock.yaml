@@ -290,6 +290,9 @@ importers:
 
   services/control-api:
     dependencies:
+      '@continuityos/contract-schema':
+        specifier: workspace:*
+        version: link:../../packages/contract-schema
       '@fastify/swagger':
         specifier: 9.10.0
         version: 9.10.0(supports-color@10.2.2)

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { parseContract } from "@continuityos/contract-schema";
 import { hasPermission, type Permission } from "../src/auth/permissions.ts";
 import type { Role } from "../src/database-schema.ts";
 import { createTestApi, type TestApi, type User } from "./api.ts";
@@ -10,6 +11,11 @@ interface RouteCase {
   readonly body?: (ids: Record<string, string>) => object;
   /** IDs for the other path parameters or the body. Created fresh for every call. */
   readonly params?: (organizationId: string) => Promise<Record<string, string>>;
+  /**
+   * The answer when those IDs belong to another organization: 404, unless they are names in the body,
+   * which are simply unknown there, as names that exist nowhere.
+   */
+  readonly foreignStatus?: number;
 }
 
 let sequence = 0;
@@ -141,7 +147,146 @@ const ROUTES: Record<string, RouteCase> = {
   "GET /organizations/{organizationId}/correlations": {
     permission: "events:read",
   },
+  "GET /organizations/{organizationId}/contracts": {
+    permission: "contracts:read",
+  },
+  "POST /organizations/{organizationId}/contracts": {
+    permission: "contracts:write",
+    body: (target) => ({ source: contractSource({ ...target, version: "1" }) }),
+    params: (id) => newTarget(id),
+    foreignStatus: 422,
+  },
+  "POST /organizations/{organizationId}/contracts/validate": {
+    permission: "contracts:write",
+    body: () => ({ source: "kind: BusinessContinuityContract\n" }),
+  },
+  "GET /organizations/{organizationId}/contracts/{contractId}": {
+    permission: "contracts:read",
+    params: (id) => newContract(id),
+  },
+  "GET /organizations/{organizationId}/contracts/{contractId}/versions": {
+    permission: "contracts:read",
+    params: (id) => newContract(id),
+  },
+  "GET /organizations/{organizationId}/contracts/{contractId}/versions/{version}":
+    {
+      permission: "contracts:read",
+      params: (id) => newContract(id),
+    },
+  "PUT /organizations/{organizationId}/contracts/{contractId}/versions/{version}":
+    {
+      permission: "contracts:write",
+      // Saves the draft over itself, at the revision it has.
+      body: ({ source }) => ({ source, revision: 1 }),
+      params: (id) => newContract(id),
+    },
+  "POST /organizations/{organizationId}/contracts/{contractId}/publish": {
+    permission: "contracts:publish",
+    body: ({ checksum }) => ({ version: 1, revision: 1, checksum }),
+    params: (id) => newContract(id),
+  },
 };
+
+/** A minimal valid contract document for a target's slugs and names. */
+function contractSource(target: Record<string, string>): string {
+  return `apiVersion: continuityos.io/v1alpha1
+kind: BusinessContinuityContract
+metadata:
+  name: ${target.name}
+  version: ${target.version}
+  owner: platform
+spec:
+  target:
+    project: ${target.project}
+    system: ${target.system}
+    environment: ${target.environment}
+    process: checkout
+  eventSources:
+    - type: com.example.order.created
+  correlation:
+    primaryKey: correlationid
+    aggregateKey: data.orderId
+  invariants:
+    - id: once
+      severity: high
+      evaluation:
+        type: aggregate_count
+        eventType: com.example.order.created
+        operator: less_than_or_equal
+        threshold: 1
+        window: 1h
+  recovery:
+    mode: disabled
+    requireHumanApproval: true
+`;
+}
+
+/** A project, system and sandbox environment, named for a contract document. */
+async function newTarget(organization: string) {
+  const n = ++sequence;
+  const [row] = await api.sql<{
+    projectId: string;
+    systemId: string;
+    environmentId: string;
+  }>(
+    `WITH p AS (
+       INSERT INTO projects (tenant_id, name, slug) VALUES ($1, 'Project', $2) RETURNING id
+     ), s AS (
+       INSERT INTO systems (tenant_id, project_id, name, slug)
+       SELECT $1, p.id, 'System', $3 FROM p RETURNING id, project_id
+     ), e AS (
+       INSERT INTO environments (tenant_id, system_id, name, kind)
+       SELECT $1, s.id, $4, 'sandbox' FROM s RETURNING id
+     )
+     SELECT s.project_id AS "projectId", s.id AS "systemId", e.id AS "environmentId" FROM s, e`,
+    [organization, `contract-project-${n}`, `contract-system-${n}`, `env-${n}`],
+  );
+  assert.ok(row);
+  return {
+    ...row,
+    project: `contract-project-${n}`,
+    system: `contract-system-${n}`,
+    environment: `env-${n}`,
+    name: `contract-${n}`,
+  };
+}
+
+/** A contract with a valid draft of version 1 at revision 1, written as the superuser. */
+async function newContract(organization: string) {
+  const target = await newTarget(organization);
+  const source = contractSource({ ...target, version: "1" });
+  const parsed = parseContract(source);
+  assert.ok(parsed.ok);
+  const [row] = await api.sql<{ id: string }>(
+    `WITH c AS (
+       INSERT INTO contracts (tenant_id, project_id, system_id, environment_id, name, process,
+         created_by)
+       SELECT $1, $2, $3, $4, $5, 'checkout', user_id
+       FROM memberships WHERE tenant_id = $1 AND role = 'owner' LIMIT 1
+       RETURNING id, created_by
+     )
+     INSERT INTO contract_versions (tenant_id, contract_id, version, source, document, checksum,
+       created_by, updated_by)
+     SELECT $1, c.id, 1, $6, $7, $8, c.created_by, c.created_by FROM c
+     RETURNING contract_id AS id`,
+    [
+      organization,
+      target.projectId,
+      target.systemId,
+      target.environmentId,
+      target.name,
+      source,
+      JSON.stringify(parsed.normalized),
+      parsed.checksum,
+    ],
+  );
+  return {
+    contractId: row?.id ?? "",
+    version: "1",
+    source,
+    checksum: parsed.checksum,
+  };
+}
 
 const ROLES: Role[] = [
   "owner",
@@ -329,7 +474,7 @@ for (const [route, { permission }] of Object.entries(ROUTES)) {
   });
 }
 
-for (const [route, { params }] of Object.entries(ROUTES)) {
+for (const [route, { params, foreignStatus = 404 }] of Object.entries(ROUTES)) {
   if (!params) continue;
   test(`${route}: an ID from another organization is not found`, async () => {
     const owner = await api.createUser(`owner-of-other-${++sequence}`);
@@ -344,7 +489,7 @@ for (const [route, { params }] of Object.entries(ROUTES)) {
       organizationId,
       foreign,
     );
-    assert.equal(status, 404);
+    assert.equal(status, foreignStatus);
     assert.deepEqual(await snapshot(), before);
   });
 }
@@ -371,7 +516,9 @@ async function snapshot() {
       (SELECT json_agg(v ORDER BY v.id) FROM services v WHERE tenant_id = $1),
       (SELECT count(*) FROM service_environments WHERE tenant_id = $1),
       (SELECT json_agg(c ORDER BY c.id) FROM agent_credentials c WHERE tenant_id = $1),
-      (SELECT json_agg(e ORDER BY e.id) FROM event_inbox e WHERE tenant_id = $1)
+      (SELECT json_agg(e ORDER BY e.id) FROM event_inbox e WHERE tenant_id = $1),
+      (SELECT json_agg(c ORDER BY c.id) FROM contracts c WHERE tenant_id = $1),
+      (SELECT json_agg(v ORDER BY v.id) FROM contract_versions v WHERE tenant_id = $1)
     ) AS data`,
     [organizationId],
   );

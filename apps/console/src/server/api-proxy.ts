@@ -35,16 +35,28 @@ export const ALLOWED_OPERATIONS: readonly string[] = [
   "GET /organizations/{organizationId}/events",
   "GET /organizations/{organizationId}/events/{recordId}",
   "GET /organizations/{organizationId}/correlations",
+  "GET /organizations/{organizationId}/contracts",
+  "POST /organizations/{organizationId}/contracts",
+  "POST /organizations/{organizationId}/contracts/validate",
+  "GET /organizations/{organizationId}/contracts/{contractId}",
+  "GET /organizations/{organizationId}/contracts/{contractId}/versions",
+  "GET /organizations/{organizationId}/contracts/{contractId}/versions/{version}",
+  "PUT /organizations/{organizationId}/contracts/{contractId}/versions/{version}",
+  "POST /organizations/{organizationId}/contracts/{contractId}/publish",
 ];
 
 const UUID = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+/** A contract version number: a positive integer of at most 10 digits. Every other parameter is an ID. */
+const VERSION = "[1-9][0-9]{0,9}";
 
 const PATTERNS = ALLOWED_OPERATIONS.map((operation) => {
   const [method = "", template = ""] = operation.split(" ");
   return {
     operation,
     method,
-    pattern: new RegExp(`^${template.replaceAll(/\{\w+\}/g, UUID)}$`),
+    pattern: new RegExp(
+      `^${template.replaceAll(/\{(\w+)\}/g, (_match, name: string) => (name === "version" ? VERSION : UUID))}$`,
+    ),
   };
 });
 
@@ -70,6 +82,24 @@ const FORWARDED_RESPONSE_HEADERS = [
   "x-request-id",
 ];
 export const MAX_BODY_BYTES = 64 * 1024;
+/**
+ * A contract document is at most 64 KiB of UTF-8, which JSON escaping can grow; the control API accepts
+ * 512 KiB for these operations (ADR-0013, section 1).
+ */
+export const MAX_DOCUMENT_BODY_BYTES = 512 * 1024;
+const DOCUMENT_OPERATIONS = new Set([
+  "POST /organizations/{organizationId}/contracts",
+  "POST /organizations/{organizationId}/contracts/validate",
+  "PUT /organizations/{organizationId}/contracts/{contractId}/versions/{version}",
+]);
+
+/** The largest request body passed on for an allowed method and path. */
+export function bodyLimitFor(method: string, path: string): number {
+  const operation = operationOf(method, path);
+  return operation !== undefined && DOCUMENT_OPERATIONS.has(operation)
+    ? MAX_DOCUMENT_BODY_BYTES
+    : MAX_BODY_BYTES;
+}
 /** API responses are paged JSON. Anything larger is refused rather than passed on. */
 export const MAX_RESPONSE_BYTES = 1024 * 1024;
 /**
@@ -110,10 +140,9 @@ export async function forwardToApi(
   let body: ArrayBuffer | undefined;
   if (request.method !== "GET") {
     const declared = Number(request.headers.get("content-length") ?? "0");
+    const limit = bodyLimitFor(request.method, options.path);
     const read =
-      declared > MAX_BODY_BYTES
-        ? "too-large"
-        : await readLimited(request.body, MAX_BODY_BYTES);
+      declared > limit ? "too-large" : await readLimited(request.body, limit);
     if (read === "too-large")
       return errorResponse(
         413,
