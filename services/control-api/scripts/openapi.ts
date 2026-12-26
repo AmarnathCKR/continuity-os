@@ -28,6 +28,7 @@ const config = loadConfig({
   INVITATION_TTL_HOURS: "72",
   AGENT_CREDENTIAL_TTL_DAYS: "90",
   TENANT_MAX_REGISTERED_SERVICES: "100",
+  TENANT_MAX_ACTIVE_CONTRACTS: "100",
 });
 const telemetry = createTelemetry(config);
 const app = await buildApp({

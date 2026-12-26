@@ -149,3 +149,21 @@ test("nesting at every depth up to the size limit is refused without throwing", 
     }
   }
 });
+
+test("positionOf finds a value, or its nearest ancestor", async () => {
+  const { positionOf } = await import("./index.ts");
+  assert.deepEqual(positionOf(sample, "/metadata/version"), {
+    line: 8,
+    column: 12,
+  });
+  assert.deepEqual(positionOf(sample, "/spec/invariants/1/evaluation/within"), {
+    line: 62,
+    column: 17,
+  });
+  // A field that is not there points at the map that should hold it.
+  assert.deepEqual(positionOf(sample, "/spec/target/missing"), {
+    line: 16,
+    column: 5,
+  });
+  assert.deepEqual(positionOf("not: [valid", "/spec"), { line: 1, column: 1 });
+});
