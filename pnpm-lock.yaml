@@ -269,6 +269,19 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/contract-schema:
+    dependencies:
+      '@continuityos/event-schema':
+        specifier: workspace:*
+        version: link:../event-schema
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+    devDependencies:
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+
   packages/event-schema:
     devDependencies:
       ajv:

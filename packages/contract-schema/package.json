@@ -1,0 +1,20 @@
+{
+  "name": "@continuityos/contract-schema",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "../../node_modules/.bin/tsc --noEmit -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@continuityos/event-schema": "workspace:*",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

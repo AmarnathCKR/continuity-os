@@ -1,0 +1,68 @@
+# The order-checkout contract from section 9.1 of the specification, without its expression rule, which
+# this release refuses (ADR-0013, section 3).
+apiVersion: continuityos.io/v1alpha1
+kind: BusinessContinuityContract
+metadata:
+  name: order-checkout
+  displayName: Order Checkout Continuity
+  version: 1
+  owner: commerce-platform
+  labels:
+    domain: commerce
+    criticality: high
+
+spec:
+  target:
+    project: sample-commerce
+    system: commerce-core
+    environment: sandbox
+    process: order-checkout
+
+  eventSources:
+    - type: com.continuityos.order.created
+    - type: com.continuityos.payment.authorized
+    - type: com.continuityos.payment.captured
+    - type: com.continuityos.inventory.reserved
+    - type: com.continuityos.order.completed
+    - type: com.continuityos.order.failed
+
+  correlation:
+    primaryKey: correlationid
+    aggregateKey: payload.orderId
+    allowedLateness: 30s
+
+  objectives:
+    completionWithin: 120s
+    maxDuplicatePayments: 0
+    maxInventoryOversell: 0
+    acknowledgedEventLoss: 0
+
+  invariants:
+    - id: payment-at-most-once
+      description: A given order must not have more than one successful capture.
+      severity: critical
+      evaluation:
+        type: aggregate_count
+        groupBy: payload.orderId
+        eventType: com.continuityos.payment.captured
+        operator: less_than_or_equal
+        threshold: 1
+        window: 24h
+
+    - id: paid-order-reaches-terminal-state
+      description: A captured payment must reach a terminal order state within the objective.
+      severity: high
+      evaluation:
+        type: temporal_sequence
+        startsWhen:
+          eventType: com.continuityos.payment.captured
+        mustReachOneOf:
+          - com.continuityos.order.completed
+          - com.continuityos.order.failed
+        within: 120s
+
+  recovery:
+    mode: proposal_only
+    requireHumanApproval: true
+    policyRef: sandbox-commerce-recovery
+    maxConcurrentRuns: 2

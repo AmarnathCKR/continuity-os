@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://continuityos.io/schemas/contract.v1alpha1.json",
+  "title": "BusinessContinuityContract, continuityos.io/v1alpha1",
+  "description": "A contract as an author writes it, in YAML or JSON (ADR-0013). The parser and validator in src/ also enforce what JSON Schema cannot say: YAML's subset (no aliases, anchors, non-core tags, directives or repeated keys), a size of 64 KiB and a depth of 16, printable text without control or format characters, the bounds of durations, data path segments named __proto__, constructor or prototype, unique invariant IDs, rule event types listed in spec.eventSources, and an end event type that differs from its start event type.",
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 63
+    },
+    "eventType": {
+      "type": "string",
+      "pattern": "^(?=.*\\.)[a-z0-9._-]{1,128}$"
+    },
+    "dataPath": {
+      "type": "string",
+      "pattern": "^(payload|data)(\\.[A-Za-z0-9_-]{1,64}){1,8}$"
+    },
+    "duration": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})(ms|s|m|h)$"
+    },
+    "aggregateCount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "aggregate_count"
+        },
+        "eventType": {
+          "$ref": "#/$defs/eventType"
+        },
+        "groupBy": {
+          "$ref": "#/$defs/dataPath"
+        },
+        "operator": {
+          "enum": ["less_than_or_equal", "less_than"]
+        },
+        "threshold": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "window": {
+          "$ref": "#/$defs/duration"
+        }
+      },
+      "required": ["type", "eventType", "operator", "threshold", "window"],
+      "if": {
+        "properties": {
+          "operator": {
+            "const": "less_than"
+          }
+        },
+        "required": ["operator"]
+      },
+      "then": {
+        "properties": {
+          "threshold": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "temporalSequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "temporal_sequence"
+        },
+        "startsWhen": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "eventType": {
+              "$ref": "#/$defs/eventType"
+            }
+          },
+          "required": ["eventType"]
+        },
+        "mustReachOneOf": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/eventType"
+          }
+        },
+        "within": {
+          "$ref": "#/$defs/duration"
+        }
+      },
+      "required": ["type", "startsWhen", "mustReachOneOf", "within"]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "continuityos.io/v1alpha1"
+    },
+    "kind": {
+      "const": "BusinessContinuityContract"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/slug"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "labels": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[a-z0-9]([a-z0-9._/-]{0,61}[a-z0-9])?$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63
+          }
+        }
+      },
+      "required": ["name", "version", "owner"]
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "project": {
+              "$ref": "#/$defs/slug"
+            },
+            "system": {
+              "$ref": "#/$defs/slug"
+            },
+            "environment": {
+              "$ref": "#/$defs/slug"
+            },
+            "process": {
+              "$ref": "#/$defs/slug"
+            }
+          },
+          "required": ["project", "system", "environment", "process"]
+        },
+        "eventSources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/eventType"
+              }
+            },
+            "required": ["type"]
+          }
+        },
+        "correlation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "primaryKey": {
+              "const": "correlationid"
+            },
+            "aggregateKey": {
+              "$ref": "#/$defs/dataPath"
+            },
+            "allowedLateness": {
+              "$ref": "#/$defs/duration"
+            }
+          },
+          "required": ["primaryKey", "aggregateKey"]
+        },
+        "objectives": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "completionWithin": {
+              "$ref": "#/$defs/duration"
+            },
+            "maxDuplicatePayments": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "maxInventoryOversell": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "acknowledgedEventLoss": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            }
+          }
+        },
+        "invariants": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "severity": {
+                "enum": ["critical", "high", "medium", "low"]
+              },
+              "evaluation": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/aggregateCount"
+                  },
+                  {
+                    "$ref": "#/$defs/temporalSequence"
+                  }
+                ]
+              }
+            },
+            "required": ["id", "severity", "evaluation"]
+          }
+        },
+        "recovery": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": ["disabled", "proposal_only", "approved_execution"]
+            },
+            "requireHumanApproval": {
+              "const": true
+            },
+            "policyRef": {
+              "$ref": "#/$defs/slug"
+            },
+            "maxConcurrentRuns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            }
+          },
+          "required": ["mode", "requireHumanApproval"]
+        }
+      },
+      "required": [
+        "target",
+        "eventSources",
+        "correlation",
+        "invariants",
+        "recovery"
+      ]
+    }
+  },
+  "required": ["apiVersion", "kind", "metadata", "spec"]
+}
