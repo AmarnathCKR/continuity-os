@@ -17,12 +17,15 @@ until the decision is approved. Accepted ADRs are not rewritten; a new one super
 | [0010](0010-gateway-json-tokenizer.md) | The gateway's own JSON tokenizer (amends 0007) | Accepted |
 | [0011](0011-fair-share-newcomer.md) | Fair share leaves room for a newcomer (amends 0008) | Accepted |
 | [0012](0012-concurrent-requests-per-organization.md) | Cap concurrent requests per organization (amends 0008) | Accepted |
+| [0013](0013-contracts.md) | Contracts | Accepted |
+| [0014](0014-contract-evaluation.md) | Contract evaluation (amends 0007 and 0008) | Accepted |
+| [0015](0015-contract-permissions.md) | Contract permissions (amends 0004 and 0008) | Accepted |
 
 ## Decisions still needed
 
 | Decision | Needed before |
 |---|---|
-| Contract expression language | Milestone 3 |
+| Expression rules (CEL) and state-transition rules | The milestone that adds them |
 | Temporal adoption point | Milestone 6 |
 | Local AI boundary | Milestone 7 |
 | Compose to Kubernetes | Milestone 8 |
