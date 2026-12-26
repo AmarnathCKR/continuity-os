@@ -46,35 +46,37 @@ flowchart LR
 - **Deadlines** are kept in PostgreSQL, not in memory, so a restart loses none. The deadline table holds IDs and due
   times only, never keys or event data. The evaluator reads it across organizations, as the relay reads its queue. It
   then reads the rule's state again under that organization's row-level security, and decides there.
+- **Results depend only on the events and their receipt times.** Each decision covers the events received up to its
+  cutoff, and waits until the organization's watermark shows that every such event has been processed or
+  dead-lettered. A backlog, a restart or the order of processing delays a result but never changes it, and one
+  organization's backlog delays only its own results.
 
 ### Rule types and outcomes
 
 | Rule | Checked per | `pass` | `fail` | `indeterminate` |
 |---|---|---|---|---|
-| `aggregate_count` | Value of its key, such as `data.orderId` | No period of `window` holds more matching events than allowed, once the last one's window and the allowed lateness are over | A period of `window` holds more matching events than allowed. Final at once: a count only grows | A matching event lacks the key, or its producer's clock was flagged unreliable |
-| `temporal_sequence` | Each start event | An end event with the same key happens within `within` | At the deadline, `event_inbox` holds no such end event | The start event lacks the key, its clock was flagged unreliable, or it arrived after its own deadline |
+| `aggregate_count` | Value of its key, such as `data.orderId` | No period of `window` holds more matching events than allowed, once the last one's window and the allowed lateness are over | A period of `window` holds more matching events than allowed. Final at once: a count only grows | A matching event lacks the key, or one of the key's events has an untrusted time |
+| `temporal_sequence` | Each start event | An end event with the same key happens within `within` | No such end event has been received by the deadline | The start event lacks the key or has an untrusted time, or the only end event has one |
 
 - **Event time decides** whether events fall inside a window, so the order of arrival does not matter.
-- **Deadlines run on the gateway's clock:** a check is due at the start event's `received_at`, plus `within`, plus the
-  allowed lateness. A producer's clock cannot make it early.
-- **A missing event is looked up, not inferred.** At the deadline the evaluator searches `event_inbox` itself, under the
-  organization, for an end event of the right type and time, using the existing type and time index, and compares its
-  key. A backlog in the relay or in Kafka therefore cannot cause a false `fail`. The allowed lateness (30 s by default)
-  must exceed the gateway's request timeout (5 s).
-- **Late events add results; they never edit them.** Results are insert-only. If an event received after a decision
-  would change it, the evaluator records a new result that supersedes the old one, and both stay visible. Examples: a
-  second capture after `pass`, or an end event delayed by a producer's retries or an outage after `fail`. Outcomes
-  rank `fail`, then `indeterminate`, then `pass`, and `indeterminate` is final only when its window closes.
-- **Producer clocks** off by less than the gateway's allowance (`INGEST_ALLOWED_CLOCK_SKEW_SECONDS`, 300) are not
-  flagged, so a rule can misjudge an event that close to the edge of its window. The runbook says so.
+- **Cutoffs use receipt times on the database's clock:** for example, the start event's receipt time, plus `within`,
+  plus the allowed lateness (30 s by default, at least 10 s). The gateway starts reading the receipt time from the
+  database, so neither a producer's clock nor Docker's drift affects it. Windows and `within` include their ends.
+- **Late events add results; they never edit them.** Results are insert-only. An event received after a decision can
+  only make it more severe: a second capture turns `pass` into `fail`, and a late end event turns `fail` into
+  `indeterminate`, with the `fail` still visible.
+- **Producer clocks** off by less than the gateway's allowance (`INGEST_ALLOWED_CLOCK_SKEW_SECONDS`, 300) are trusted,
+  so a rule can misjudge an event that close to the edge of its window. The runbook says so. A producer is trusted to
+  report its own events: one that lies can always hide a violation by not sending the event.
 - **`not_applicable`:** a correlation is closed when no event has arrived for it for
   `EVALUATOR_CORRELATION_QUIET_SECONDS` (300). Each rule that never started for that correlation is then recorded as
-  `not_applicable` for it, for example for an order that is created and then fails without a capture.
+  `not_applicable` for it, for example for an order that is created and then fails without a capture. `pass` and
+  `fail` describe a key; `not_applicable` describes a correlation.
 - **Concurrent updates:** one order ID can appear in several correlations, which Kafka may give to different
-  evaluators. Each update first locks the state row of its version, rule and key. Results are unique per rule instance
-  and sequence number, and the deadline sweep checks again under that lock.
-- **A new version** applies to rules that start after it is published. Rules already in progress finish under the
-  version they started with.
+  evaluators. Each update first locks one row per version, rule and key. Results are unique per instance and sequence
+  number, and the deadline sweep checks again under that lock.
+- **A new version** takes effect 10 s after publishing, and applies to keys, instances and correlations whose first
+  event is received after that. Those already in progress finish under the version they started with.
 
 ### Permissions
 
@@ -87,8 +89,8 @@ Added to the [ADR-0004 matrix](../adr/0004-tenant-isolation-and-api-routing.md#4
 | `contracts:write` (drafts, validation) | yes | yes | | yes | | |
 | `contracts:publish` | yes | yes | | | | |
 
-- **Results** store record IDs and a hash of the key, never the key itself. The key, such as an order ID, is read from
-  the event when a result is shown, so it needs `events:read` and disappears with the event after
+- **Results** store record IDs and a keyed hash of the key, never the key itself. The key, such as an order ID, is read
+  from the event when a result is shown, so it needs `events:read` and disappears with the event after
   `EVENT_RAW_RETENTION_DAYS` (7). Viewers see how many results each rule has, without keys.
 - **Console notice:** it changes, because operator, engineer and viewer are no longer identical.
 
@@ -110,7 +112,7 @@ Each task is one branch and one pull request. Every task must also pass `make ch
 | 03 | Contract tables, the evaluator's database role and permissions | M | 01 |
 | 04 | Contracts API: drafts, validation, publishing, versions | M | 02, 03 |
 | 05 | Evaluation engine: rule logic over stored events | M | 02 |
-| 06a | Make the worker's consumer reusable | S | 03 |
+| 06a | Prepare the worker and the gateway | M | 03 |
 | 06b | Contract evaluator program | L | 05, 06a |
 | 07 | Results API | S | 03 |
 | 08 | Console: contracts and results | L | 04, 07 |
@@ -154,7 +156,13 @@ Areas: control API migration, `infrastructure/compose/postgres`, permissions, ca
 - **Deadline table:** IDs and due times only. A row is inserted only under its organization's context and refers to its
   state row by organization and ID.
 - **Cross-organization exception:** the evaluator may select due rows across organizations and update the claim column,
-  and nothing else. The catalog test names this exception, as it names the relay's.
+  and nothing else, through separate `FOR SELECT` and `FOR UPDATE` policies. The catalog test names this exception, as
+  it names the relay's.
+- **Own records only:** `consumer_attempts` gains a consumer column in its key, and one restrictive policy ties each
+  role to its own rows there and in `processed_events`.
+- **Key secrets:** a random secret per organization, created with the organization and readable only by the evaluator.
+- **Also:** key rows, evidence, correlations, watermarks, overflow counters, `evaluator_dead_letters`, and an index on
+  `event_inbox (tenant_id, received_at)` for the watermark.
 - **Permissions:** every role is tested against the three new permissions.
 
 ### 04. Contracts API
@@ -163,10 +171,13 @@ Areas: `services/control-api` `modules/contracts`, OpenAPI, API client.
 
 - **Routes:** under `/organizations/{org}/contracts`: list and create; read a contract; list, read and save draft
   versions; validate a document without saving it; publish a version.
-- **Drafts:** saving needs the draft's revision number, so two editors cannot overwrite each other unnoticed.
-- **Publishing:** it resolves the target's project, system and environment to registered IDs, freezes the version and
-  writes an audit record. An unknown target, or an environment that is not of kind `sandbox`, `development` or `test`,
-  gives 422 with the field. Publishing twice changes nothing.
+- **Drafts:** saving needs the draft's revision number, so two editors cannot overwrite each other unnoticed. Each save
+  is audited.
+- **Publishing** names the checksum that was reviewed, and a draft changed since gives 409. It refuses an event type
+  that would appear in more than 20 current rules, and it lasts at most 5 s. It resolves the target's
+  project, system and environment to registered IDs, freezes the version and writes an audit record. An unknown target,
+  or an environment that is not of kind `sandbox`, `development` or `test`, gives 422 with the field. Publishing twice
+  changes nothing.
 - **Limits:** `TENANT_MAX_ACTIVE_CONTRACTS` (100) published contracts per organization, counted under the organization
   lock.
 - **Tenancy:** another organization's contract is 404, and every role is tested against every route.
@@ -177,18 +188,27 @@ Areas: `services/event-worker` (a package without a database or Kafka).
 
 - **Logic only:** given a contract, stored events and the time, it returns each outcome and its evidence. It decides
   nothing from the order in which events were given.
-- **Scenarios:** shared fixtures of event sequences and expected outcomes, covering duplicates, gaps, late events and
-  the results that supersede, equal times, unreliable clocks, missing keys and closed correlations.
-- **Keys:** paths into `data` are bounded in depth and length, and a key that is not text or a number counts as
-  missing.
+- **Scenarios:** shared fixtures of event sequences and expected outcomes, in every delivery order. They cover
+  duplicates, gaps and overlapping windows, late events and the results that supersede, equal times, untrusted times,
+  missing keys, closed correlations, an old version's drain, and every limit.
+- **Keys:** paths into `data` are bounded in depth and length. A key is a string or a 64-bit integer, compared exactly
+  with its type; anything else counts as missing.
 
-### 06a. Make the worker's consumer reusable
+### 06a. Prepare the worker and the gateway
 
-Areas: `services/event-worker`.
+Areas: `services/event-worker`, `services/ingestion-gateway`.
 
-- **Parameters:** the role, consumer name and group, now constants in the worker, are given by each program.
+- **Parameters:** the role and consumer name, now constants in the worker, are given by each program, as the group
+  already is.
 - **Replay:** `make dlq-replay` learns the evaluator's reason codes.
-- **No change in behaviour:** the worker's tests pass unchanged.
+- **Deliberate changes, each tested:**
+  - a message that runs out of time, a deadlock or a serialization failure eventually counts as an attempt, so no
+    message can block a partition;
+  - database error text is replaced by fixed codes in logs and dead letters;
+  - the worker's startup check of its grants follows the new consumer column;
+  - the gateway reads the receipt time from the database's clock, refuses an `INGEST_REQUEST_TIMEOUT_MS` above 5 s,
+    and its write transactions are limited in the database.
+- **Otherwise no change in behaviour:** the worker's other tests pass unchanged.
 
 ### 06b. Contract evaluator program
 
@@ -198,9 +218,15 @@ Areas: `services/event-worker` (`cmd/evaluator`), `make evaluator`, settings.
   protection.
 - **Per message:** in one transaction it sets the tenant, reads the stored event, locks and updates each rule it
   concerns, records results, and marks the message processed. A repeat changes nothing.
-- **Deadlines:** due ones are claimed with `FOR UPDATE SKIP LOCKED`, so several evaluators never decide one twice.
-- **Races:** tests run two evaluators on one key from two correlations, and a deadline sweep against an end event that
-  is being processed.
+- **Deadlines:** due ones are claimed with `FOR UPDATE SKIP LOCKED`, at most 20 per organization in each batch, so
+  several evaluators never decide one twice and no organization crowds out the others.
+- **Watermarks:** each organization's watermark advances over events that are processed or dead-lettered. A decision
+  waits for it, and becomes `EVIDENCE_PENDING` after 15 minutes. Waiting is not counted as a failed attempt.
+- **Dead letters** are recorded before their offset is committed, so a decision they could affect is
+  `EVENT_DEAD_LETTERED` until the event is replayed.
+- **Races:** tests run two evaluators on one key from two correlations, a deadline sweep against an end event being
+  processed, and an event received just after a publication. Another test holds one organization's event back and
+  shows that only that organization's decisions wait.
 - **Metrics:** `continuity_contract_evaluations_total`, `continuity_invariant_violations_total` and
   `continuity_evaluation_duration_seconds`, labelled by result and severity only. The specification's contract and
   invariant labels are left out, because they grow with every organization; the Results API gives those counts.
@@ -240,8 +266,9 @@ Areas: `apps/sample-commerce`, `contracts/`, seed.
 ### 10. End-to-end journey and documentation
 
 - **Browser test:**
-  1. An engineer saves a draft. An admin publishes it. The test's contract has short windows (10 s, with 6 s of
-     lateness) and the test lowers the quiet period, so every result arrives within about a minute.
+  1. An engineer saves a draft. An admin publishes it. The test's contract has short windows (10 s, with the
+     minimum 10 s of lateness) and the test lowers the quiet period, so every result arrives within about a
+     minute.
   2. The shop sends one checkout of each scenario.
   3. Every rule of the valid checkout shows `pass`. The others show `fail` with the two captures as evidence, `fail`
      for the missing step, `indeterminate` for the missing order ID, and `not_applicable` for the order without a
@@ -280,12 +307,14 @@ messages are skipped.
 
 | Risk | Treatment |
 |---|---|
-| False violations from late events or wrong clocks | Deadlines run on the gateway's clock, missing events are looked up in `event_inbox`, and a late event adds a result that supersedes the wrong one |
+| False results from a backlog, late events or wrong clocks | Results depend only on events and receipt times: decisions wait for the organization's watermark, cutoffs use the database's clock, and late events can only make a result more severe |
+| One organization stalling or loading the others | Watermarks are per organization, no message can block a partition, deciding reads no event data, each batch takes at most 20 deadlines per organization, and rules per event type and tracked keys are capped |
 | A second cross-organization reader | It selects only due times and IDs and updates one claim column. The catalog test names it |
-| Keys outliving the events they came from | Results keep record IDs and a key hash. Keys are read from the event when shown, with `events:read`, and are never logged or used as labels |
+| Keys outliving the events they came from | Results keep record IDs and a keyed hash with a secret per organization. Keys are read from the event when shown, with `events:read`, and are never logged or used as labels |
+| An engineer's change published unseen | Publishing names the reviewed checksum, and a changed draft gives 409 |
 | Two evaluators deciding one rule | A lock on the rule's state row, unique results, and a second check by the deadline sweep |
 | Hostile YAML | Core schema only, no aliases or custom tags, a size limit, and fixtures for each |
-| Many open rules for one organization | Limits per contract on keys and open deadlines, refused with a clear code |
+| Many open rules for one organization | At most 50,000 tracked keys, instances and correlations per version. Beyond that they are counted and shown as `LIMIT_REACHED` |
 | A version published while rules are in progress | Each rule finishes under the version it started with |
 
 ## Decisions made at the gate
