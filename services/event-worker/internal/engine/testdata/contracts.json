@@ -1,0 +1,325 @@
+{
+  "count": {
+    "apiVersion": "continuityos.io/v1alpha1",
+    "kind": "BusinessContinuityContract",
+    "metadata": {
+      "name": "checkout",
+      "version": 1,
+      "owner": "platform",
+      "labels": {}
+    },
+    "spec": {
+      "target": {
+        "project": "shop",
+        "system": "core",
+        "environment": "sandbox",
+        "process": "checkout"
+      },
+      "eventSources": [
+        {
+          "type": "com.example.order.created"
+        },
+        {
+          "type": "com.example.payment.captured"
+        },
+        {
+          "type": "com.example.order.completed"
+        },
+        {
+          "type": "com.example.order.failed"
+        }
+      ],
+      "correlation": {
+        "primaryKey": "correlationid",
+        "aggregateKey": "data.orderId",
+        "allowedLatenessMs": 10000
+      },
+      "objectives": {
+        "maxDuplicatePayments": 0,
+        "maxInventoryOversell": 0,
+        "acknowledgedEventLoss": 0
+      },
+      "invariants": [
+        {
+          "id": "payment-at-most-once",
+          "severity": "critical",
+          "evaluation": {
+            "type": "aggregate_count",
+            "eventType": "com.example.payment.captured",
+            "groupBy": "data.orderId",
+            "operator": "less_than_or_equal",
+            "threshold": 1,
+            "windowMs": 60000
+          }
+        }
+      ],
+      "recovery": {
+        "mode": "disabled",
+        "requireHumanApproval": true,
+        "maxConcurrentRuns": 2
+      }
+    }
+  },
+  "sequence": {
+    "apiVersion": "continuityos.io/v1alpha1",
+    "kind": "BusinessContinuityContract",
+    "metadata": {
+      "name": "checkout",
+      "version": 1,
+      "owner": "platform",
+      "labels": {}
+    },
+    "spec": {
+      "target": {
+        "project": "shop",
+        "system": "core",
+        "environment": "sandbox",
+        "process": "checkout"
+      },
+      "eventSources": [
+        {
+          "type": "com.example.order.created"
+        },
+        {
+          "type": "com.example.payment.captured"
+        },
+        {
+          "type": "com.example.order.completed"
+        },
+        {
+          "type": "com.example.order.failed"
+        }
+      ],
+      "correlation": {
+        "primaryKey": "correlationid",
+        "aggregateKey": "data.orderId",
+        "allowedLatenessMs": 10000
+      },
+      "objectives": {
+        "maxDuplicatePayments": 0,
+        "maxInventoryOversell": 0,
+        "acknowledgedEventLoss": 0
+      },
+      "invariants": [
+        {
+          "id": "paid-order-ends",
+          "severity": "high",
+          "evaluation": {
+            "type": "temporal_sequence",
+            "startsWhen": {
+              "eventType": "com.example.payment.captured"
+            },
+            "mustReachOneOf": [
+              "com.example.order.completed",
+              "com.example.order.failed"
+            ],
+            "withinMs": 30000
+          }
+        }
+      ],
+      "recovery": {
+        "mode": "disabled",
+        "requireHumanApproval": true,
+        "maxConcurrentRuns": 2
+      }
+    }
+  },
+  "both": {
+    "apiVersion": "continuityos.io/v1alpha1",
+    "kind": "BusinessContinuityContract",
+    "metadata": {
+      "name": "checkout",
+      "version": 1,
+      "owner": "platform",
+      "labels": {}
+    },
+    "spec": {
+      "target": {
+        "project": "shop",
+        "system": "core",
+        "environment": "sandbox",
+        "process": "checkout"
+      },
+      "eventSources": [
+        {
+          "type": "com.example.order.created"
+        },
+        {
+          "type": "com.example.payment.captured"
+        },
+        {
+          "type": "com.example.order.completed"
+        },
+        {
+          "type": "com.example.order.failed"
+        }
+      ],
+      "correlation": {
+        "primaryKey": "correlationid",
+        "aggregateKey": "data.orderId",
+        "allowedLatenessMs": 10000
+      },
+      "objectives": {
+        "maxDuplicatePayments": 0,
+        "maxInventoryOversell": 0,
+        "acknowledgedEventLoss": 0
+      },
+      "invariants": [
+        {
+          "id": "payment-at-most-once",
+          "severity": "critical",
+          "evaluation": {
+            "type": "aggregate_count",
+            "eventType": "com.example.payment.captured",
+            "groupBy": "data.orderId",
+            "operator": "less_than_or_equal",
+            "threshold": 1,
+            "windowMs": 60000
+          }
+        },
+        {
+          "id": "paid-order-ends",
+          "severity": "high",
+          "evaluation": {
+            "type": "temporal_sequence",
+            "startsWhen": {
+              "eventType": "com.example.payment.captured"
+            },
+            "mustReachOneOf": [
+              "com.example.order.completed",
+              "com.example.order.failed"
+            ],
+            "withinMs": 30000
+          }
+        }
+      ],
+      "recovery": {
+        "mode": "disabled",
+        "requireHumanApproval": true,
+        "maxConcurrentRuns": 2
+      }
+    }
+  },
+  "fewer": {
+    "apiVersion": "continuityos.io/v1alpha1",
+    "kind": "BusinessContinuityContract",
+    "metadata": {
+      "name": "checkout",
+      "version": 1,
+      "owner": "platform",
+      "labels": {}
+    },
+    "spec": {
+      "target": {
+        "project": "shop",
+        "system": "core",
+        "environment": "sandbox",
+        "process": "checkout"
+      },
+      "eventSources": [
+        {
+          "type": "com.example.order.created"
+        },
+        {
+          "type": "com.example.payment.captured"
+        },
+        {
+          "type": "com.example.order.completed"
+        },
+        {
+          "type": "com.example.order.failed"
+        }
+      ],
+      "correlation": {
+        "primaryKey": "correlationid",
+        "aggregateKey": "data.orderId",
+        "allowedLatenessMs": 10000
+      },
+      "objectives": {
+        "maxDuplicatePayments": 0,
+        "maxInventoryOversell": 0,
+        "acknowledgedEventLoss": 0
+      },
+      "invariants": [
+        {
+          "id": "fewer-than-two",
+          "severity": "low",
+          "evaluation": {
+            "type": "aggregate_count",
+            "eventType": "com.example.payment.captured",
+            "groupBy": "data.orderId",
+            "operator": "less_than",
+            "threshold": 2,
+            "windowMs": 60000
+          }
+        }
+      ],
+      "recovery": {
+        "mode": "disabled",
+        "requireHumanApproval": true,
+        "maxConcurrentRuns": 2
+      }
+    }
+  },
+  "many": {
+    "apiVersion": "continuityos.io/v1alpha1",
+    "kind": "BusinessContinuityContract",
+    "metadata": {
+      "name": "checkout",
+      "version": 1,
+      "owner": "platform",
+      "labels": {}
+    },
+    "spec": {
+      "target": {
+        "project": "shop",
+        "system": "core",
+        "environment": "sandbox",
+        "process": "checkout"
+      },
+      "eventSources": [
+        {
+          "type": "com.example.order.created"
+        },
+        {
+          "type": "com.example.payment.captured"
+        },
+        {
+          "type": "com.example.order.completed"
+        },
+        {
+          "type": "com.example.order.failed"
+        }
+      ],
+      "correlation": {
+        "primaryKey": "correlationid",
+        "aggregateKey": "data.orderId",
+        "allowedLatenessMs": 10000
+      },
+      "objectives": {
+        "maxDuplicatePayments": 0,
+        "maxInventoryOversell": 0,
+        "acknowledgedEventLoss": 0
+      },
+      "invariants": [
+        {
+          "id": "up-to-a-hundred",
+          "severity": "low",
+          "evaluation": {
+            "type": "aggregate_count",
+            "eventType": "com.example.payment.captured",
+            "groupBy": "data.orderId",
+            "operator": "less_than_or_equal",
+            "threshold": 100,
+            "windowMs": 60000
+          }
+        }
+      ],
+      "recovery": {
+        "mode": "disabled",
+        "requireHumanApproval": true,
+        "maxConcurrentRuns": 2
+      }
+    }
+  }
+}

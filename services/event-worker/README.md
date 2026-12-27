@@ -4,7 +4,8 @@ A Go program that reads the event stream and keeps one summary of each correlati
 number of events and its latest type. `GET /organizations/{org}/correlations` returns the summaries
 ([ADR-0007, section 7](../../docs/adr/0007-ingestion-architecture-and-delivery.md#7-worker)).
 
-_Status: Milestone 2, task 10. Contract evaluation arrives in Milestone 3._
+_Status: Milestone 2, task 10. Milestone 3 adds the contract evaluation engine (task 05, below); the evaluator program
+that runs it arrives in task 06b._
 
 ## Running it
 
@@ -157,6 +158,47 @@ The log names events by record ID, and messages by partition and offset. It neve
 
 On `SIGINT` or `SIGTERM` the worker finishes the message in progress and commits its offset. Then it leaves the group, so
 that another worker takes over at once. If Kafka does not answer, that takes a few seconds. After a crash, Kafka waits 10 seconds before it gives the partitions away.
+
+## Evaluation engine
+
+[`internal/engine`](internal/engine) decides contract outcomes
+([ADR-0014](../../docs/adr/0014-contract-evaluation.md), sections 2 to 9). It has no database and no Kafka: given a
+contract version, its events, any unresolved dead letters and the organization's watermark, it returns every instance
+with its whole history of results.
+
+- **Deterministic:** the history depends only on the events and their receipt times. The order in which events are
+  given changes nothing, and neither does giving a stored event twice. A later watermark only adds results after those
+  an earlier one gave; the one exception is `EVENT_DEAD_LETTERED`, which a replay resolves. The evaluator (task 06b)
+  can therefore store results as they come and only ever append.
+- **Evidence is fixed when a result is:** a `fail` seen before its cutoff lists the first window that the events
+  received so far prove, and a `pass` its first end event received, so that later events cannot change a result
+  already recorded.
+- **Versions:** each event is judged by exactly one version. A key or correlation with an event in the previous
+  version's horizon when a version took effect stays with the previous version until its drain ends, and passes to
+  the new one after; otherwise it is the version's that was current when its first event arrived. Both versions
+  ask the same question, with the previous version's horizon (`Period.PreviousHorizon`). The evaluator gives
+  events from `Input.Lookback()` before the version took effect, which also lets an end event received just before
+  a start count.
+- **Bounded work:** a rule looks at the first 10,000 events of an `aggregate_count` key and the first 1,000 of a
+  `temporal_sequence` key, in receipt order; a decision those beyond could change is `LIMIT_REACHED`. Each new event
+  checks only the windows that contain it, and each event's key is read once per path, as a stream that skips the
+  data around it.
+- **Keys:** `KeyAt` encodes the value at a path with its type and exact value: `s:` and a string of 1 to 256
+  characters, or `i:` and a signed 64-bit integer, so `7` and `"7"` differ and `7.0` is `7`. Number text is bounded
+  before it is parsed. Anything else is missing. The evaluator hashes the encoding; it is never stored or shown.
+- **Dead letters** count only in the version's environment, from its effective time to the cutoff. A key or start
+  then gets `EVENT_DEAD_LETTERED`, which the real decision supersedes after the replay. A correlation waits instead
+  (`HeldByDeadLetter`), because what it holds decides whether it has a result at all; the evaluator turns a long
+  wait into `EVIDENCE_PENDING` (ADR-0014, section 8).
+- **Contracts:** `DecodeContract` reads a version's normalized document and refuses unknown or misspelt members, values
+  outside the schema's bounds and repeated rule IDs. Its test decodes every normalized form among the contract
+  schema's shared fixtures.
+- **Scenarios:** [`testdata/scenarios.json`](internal/engine/testdata/scenarios.json) holds event sequences and their
+  expected results. Every scenario is also run in 30 shuffled orders, with repeats, and at every watermark between its
+  receipts and cutoffs.
+
+The engine keeps no state and does not hash keys, and the limit of 50,000 tracked items per version is the
+evaluator's.
 
 ## Tests
 

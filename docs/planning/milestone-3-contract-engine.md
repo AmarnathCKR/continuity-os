@@ -226,7 +226,14 @@ Areas: `services/event-worker` (`cmd/evaluator`), `make evaluator`, settings.
 - **Watermarks:** each organization's watermark advances over events that are processed or dead-lettered. A decision
   waits for it, and becomes `EVIDENCE_PENDING` after 15 minutes. Waiting is not counted as a failed attempt.
 - **Dead letters** are recorded before their offset is committed, so a decision they could affect is
-  `EVENT_DEAD_LETTERED` until the event is replayed.
+  `EVENT_DEAD_LETTERED` until the event is replayed. `evaluator_dead_letters` gains the event's environment,
+  because the engine counts only dead letters of the version's own environment (task 05).
+- **Versions:** the evaluator gives the engine the previous version's horizon and the events from the engine's
+  lookback before a version took effect, so that each event is judged by exactly one version.
+- **Bounded input:** the evaluator gives the engine the events of what is still open, from its stored evidence, not
+  a version's whole history, so that the cost of a decision does not grow with the version's age.
+- **Runbook:** an unresolved dead letter holds every decision it could affect, for the rest of the version's life,
+  until it is replayed.
 - **Races:** tests run two evaluators on one key from two correlations, a deadline sweep against an end event being
   processed, and an event received just after a publication. Another test holds one organization's event back and
   shows that only that organization's decisions wait.
