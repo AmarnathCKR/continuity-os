@@ -1,0 +1,2042 @@
+[
+  {
+    "name": "one capture passes once the watermark passes its cutoff",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "nothing is decided before the watermark passes the cutoff",
+    "contract": "count",
+    "watermark": 50,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [],
+        "due": 70
+      }
+    ]
+  },
+  {
+    "name": "a second capture in the window fails at once, before the cutoff",
+    "contract": "count",
+    "watermark": 40,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 30,
+        "received": 30,
+        "key": "o-1",
+        "correlation": "c-2",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["fail", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "captures exactly a window apart are in one window",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 60,
+        "received": 60,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["fail", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "captures just over a window apart pass",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 61,
+        "received": 61,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "overlapping windows given out of order",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 20,
+        "received": 20,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e3",
+        "type": "captured",
+        "time": 10,
+        "received": 10,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["fail", "", ["e1", "e3"]]]
+      }
+    ]
+  },
+  {
+    "name": "a fail's evidence is the first window proven, whatever arrives after it",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 30,
+        "received": 5,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e3",
+        "type": "captured",
+        "time": 10,
+        "received": 20,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["fail", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "equal event times are ordered by record ID",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 5,
+        "received": 5,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 5,
+        "received": 6,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["fail", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "a capture after the cutoff fails the pass before it",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 10,
+        "received": 200,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [
+          ["pass", "", ["e1"]],
+          ["fail", "LATE_EVIDENCE", ["e1", "e2"]]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a late capture outside the window changes nothing",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 100,
+        "received": 200,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "a late untrusted capture makes a pass indeterminate",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 200,
+        "received": 200,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": true
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [
+          ["pass", "", ["e1"]],
+          ["indeterminate", "CLOCK_UNTRUSTED", ["e1", "e2"]]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an untrusted clock makes a pass indeterminate",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": true
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["indeterminate", "CLOCK_UNTRUSTED", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "an untrusted clock still counts towards a fail",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": true
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 5,
+        "received": 5,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["fail", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "less_than 2 fails at the second capture",
+    "contract": "fewer",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 5,
+        "received": 5,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "fewer-than-two",
+        "key": "s:o-1",
+        "results": [["fail", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "integer and string keys differ, and 7.0 is 7",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": {
+          "n": "7"
+        },
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 1,
+        "received": 1,
+        "key": "7",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e3",
+        "type": "captured",
+        "time": 2,
+        "received": 2,
+        "key": {
+          "n": "7.0"
+        },
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "i:7",
+        "results": [["fail", "", ["e1", "e3"]]]
+      },
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:7",
+        "results": [["pass", "", ["e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "the same record twice counts once",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "evidence lists 20 events and counts the rest",
+    "contract": "many",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e01",
+        "type": "captured",
+        "time": 1,
+        "received": 1,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e02",
+        "type": "captured",
+        "time": 2,
+        "received": 2,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e03",
+        "type": "captured",
+        "time": 3,
+        "received": 3,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e04",
+        "type": "captured",
+        "time": 4,
+        "received": 4,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e05",
+        "type": "captured",
+        "time": 5,
+        "received": 5,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e06",
+        "type": "captured",
+        "time": 6,
+        "received": 6,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e07",
+        "type": "captured",
+        "time": 7,
+        "received": 7,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e08",
+        "type": "captured",
+        "time": 8,
+        "received": 8,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e09",
+        "type": "captured",
+        "time": 9,
+        "received": 9,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e10",
+        "type": "captured",
+        "time": 10,
+        "received": 10,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e11",
+        "type": "captured",
+        "time": 11,
+        "received": 11,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e12",
+        "type": "captured",
+        "time": 12,
+        "received": 12,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e13",
+        "type": "captured",
+        "time": 13,
+        "received": 13,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e14",
+        "type": "captured",
+        "time": 14,
+        "received": 14,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e15",
+        "type": "captured",
+        "time": 15,
+        "received": 15,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e16",
+        "type": "captured",
+        "time": 16,
+        "received": 16,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e17",
+        "type": "captured",
+        "time": 17,
+        "received": 17,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e18",
+        "type": "captured",
+        "time": 18,
+        "received": 18,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e19",
+        "type": "captured",
+        "time": 19,
+        "received": 19,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e20",
+        "type": "captured",
+        "time": 20,
+        "received": 20,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e21",
+        "type": "captured",
+        "time": 21,
+        "received": 21,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e22",
+        "type": "captured",
+        "time": 22,
+        "received": 22,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e23",
+        "type": "captured",
+        "time": 23,
+        "received": 23,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e24",
+        "type": "captured",
+        "time": 24,
+        "received": 24,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e25",
+        "type": "captured",
+        "time": 25,
+        "received": 25,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "up-to-a-hundred",
+        "key": "s:o-1",
+        "results": [
+          [
+            "pass",
+            "",
+            [
+              "e01",
+              "e02",
+              "e03",
+              "e04",
+              "e05",
+              "e06",
+              "e07",
+              "e08",
+              "e09",
+              "e10",
+              "e11",
+              "e12",
+              "e13",
+              "e14",
+              "e15",
+              "e16",
+              "e17",
+              "e18",
+              "e19",
+              "e20"
+            ],
+            25
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a capture without a key is missing evidence in its correlation",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": null,
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "correlation",
+        "rule": "payment-at-most-once",
+        "correlation": "c-1",
+        "results": [["indeterminate", "MISSING_KEY", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "an order that fails without a capture is not_applicable to both rules",
+    "contract": "both",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "created",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "failed",
+        "time": 5,
+        "received": 5,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "correlation",
+        "rule": "payment-at-most-once",
+        "correlation": "c-1",
+        "results": [["not_applicable", "", []]]
+      },
+      {
+        "kind": "correlation",
+        "rule": "paid-order-ends",
+        "correlation": "c-1",
+        "results": [["not_applicable", "", []]]
+      }
+    ]
+  },
+  {
+    "name": "a capture after its correlation closed makes not_applicable uncertain",
+    "contract": "both",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "created",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 300,
+        "received": 300,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e2"]]]
+      },
+      {
+        "kind": "correlation",
+        "rule": "payment-at-most-once",
+        "correlation": "c-1",
+        "results": [
+          ["not_applicable", "", []],
+          ["indeterminate", "LATE_EVIDENCE", ["e2"]]
+        ]
+      },
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e2",
+        "results": [["fail", "", ["e2"]]]
+      },
+      {
+        "kind": "correlation",
+        "rule": "paid-order-ends",
+        "correlation": "c-1",
+        "results": [
+          ["not_applicable", "", []],
+          ["indeterminate", "LATE_EVIDENCE", ["e2"]]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an end event in time passes",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 20,
+        "received": 20,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["pass", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "an end event exactly within after its start passes",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 30,
+        "received": 30,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["pass", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "no end event fails at the cutoff",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["fail", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "an end event after within fails",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 31,
+        "received": 31,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["fail", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "an end event received before its start still passes",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 10,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 5,
+        "received": 2,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["pass", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "an end event of another order changes nothing",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 10,
+        "received": 10,
+        "key": "o-2",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["fail", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "only an untrusted end event is indeterminate",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 10,
+        "received": 10,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": true
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["indeterminate", "CLOCK_UNTRUSTED", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "a late end event makes the fail uncertain, and the fail stays",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 10,
+        "received": 100,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [
+          ["fail", "", ["e1"]],
+          ["indeterminate", "LATE_EVIDENCE", ["e1", "e2"]]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an untrusted start is indeterminate at once",
+    "contract": "sequence",
+    "watermark": 5,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": true
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["indeterminate", "CLOCK_UNTRUSTED", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "two captures of one order each need an end event",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 5,
+        "received": 5,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e3",
+        "type": "completed",
+        "time": 20,
+        "received": 20,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["pass", "", ["e1", "e3"]]]
+      },
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e2",
+        "results": [["pass", "", ["e2", "e3"]]]
+      }
+    ]
+  },
+  {
+    "name": "a pass's evidence is the first end event received",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e3",
+        "type": "completed",
+        "time": 5,
+        "received": 20,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "failed",
+        "time": 25,
+        "received": 10,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["pass", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "an unresolved dead letter holds the decision as indeterminate",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["indeterminate", "EVENT_DEAD_LETTERED", ["e1"]]]
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "captured",
+        "received": 30
+      }
+    ]
+  },
+  {
+    "name": "a dead letter of an unrelated type changes nothing",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1"]]]
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "created",
+        "received": 30
+      }
+    ]
+  },
+  {
+    "name": "a dead letter does not undo a fail already seen",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 5,
+        "received": 5,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["fail", "", ["e1", "e2"]]]
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "captured",
+        "received": 30
+      }
+    ]
+  },
+  {
+    "name": "events received before the version took effect are not evaluated",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 120,
+        "received": 90,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 150,
+        "received": 150,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e2"]]]
+      }
+    ],
+    "period": {
+      "effectiveAt": 100
+    }
+  },
+  {
+    "name": "an old version's drain keeps its end events, and new starts are the next version's",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 90,
+        "received": 90,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 110,
+        "received": 110,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e3",
+        "type": "captured",
+        "time": 150,
+        "received": 150,
+        "key": "o-2",
+        "correlation": "c-2",
+        "skew": false
+      },
+      {
+        "id": "e4",
+        "type": "completed",
+        "time": 300,
+        "received": 300,
+        "key": "o-3",
+        "correlation": "c-3",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["pass", "", ["e1", "e2"]]]
+      }
+    ],
+    "period": {
+      "effectiveAt": 0,
+      "until": 100
+    }
+  },
+  {
+    "name": "an event received exactly at the cutoff is on time but does not move it",
+    "contract": "count",
+    "watermark": 100,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 70,
+        "received": 70,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1", "e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "equal event times list evidence by record ID",
+    "contract": "many",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e3",
+        "type": "captured",
+        "time": 5,
+        "received": 1,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 5,
+        "received": 2,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 5,
+        "received": 3,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "up-to-a-hundred",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1", "e2", "e3"]]]
+      }
+    ]
+  },
+  {
+    "name": "nothing received after an old version's drain counts for it",
+    "contract": "sequence",
+    "watermark": 1000,
+    "period": {
+      "effectiveAt": 0,
+      "until": 100
+    },
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 90,
+        "received": 90,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "completed",
+        "time": 100,
+        "received": 250,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["fail", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "a dead letter holds a sequence's fail as indeterminate",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "completed",
+        "received": 20
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e1",
+        "results": [["indeterminate", "EVENT_DEAD_LETTERED", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "a dead letter holds a correlation open until the replay",
+    "contract": "both",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "created",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "captured",
+        "received": 50
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "a dead letter of another environment changes nothing",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "deadLetters": [
+      {
+        "environment": "staging",
+        "type": "captured",
+        "received": 30
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "a dead letter received before the version took effect changes nothing",
+    "contract": "count",
+    "watermark": 1000,
+    "period": {
+      "effectiveAt": 0
+    },
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "captured",
+        "received": -30
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "nothing follows a dead letter's result",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 10,
+        "received": 200,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "captured",
+        "received": 30
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [["indeterminate", "EVENT_DEAD_LETTERED", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "a late capture fails an untrusted result",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": true
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 10,
+        "received": 200,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-1",
+        "results": [
+          ["indeterminate", "CLOCK_UNTRUSTED", ["e1"]],
+          ["fail", "LATE_EVIDENCE", ["e1", "e2"]]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a start without a key is missing evidence in its correlation",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 0,
+        "received": 0,
+        "key": null,
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "correlation",
+        "rule": "paid-order-ends",
+        "correlation": "c-1",
+        "results": [["indeterminate", "MISSING_KEY", ["e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "a key whose first event came before this version belongs to the version before",
+    "contract": "count",
+    "watermark": 1000,
+    "period": {
+      "effectiveAt": 100,
+      "followsVersion": true
+    },
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 90,
+        "received": 90,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 95,
+        "received": 105,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e3",
+        "type": "captured",
+        "time": 200,
+        "received": 200,
+        "key": "o-2",
+        "correlation": "c-2",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "payment-at-most-once",
+        "key": "s:o-2",
+        "results": [["pass", "", ["e3"]]]
+      }
+    ]
+  },
+  {
+    "name": "an old version decides a busy key by the end of its drain",
+    "contract": "many",
+    "watermark": 300,
+    "period": {
+      "effectiveAt": 0,
+      "until": 100
+    },
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 90,
+        "received": 90,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 140,
+        "received": 140,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e3",
+        "type": "captured",
+        "time": 190,
+        "received": 190,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e4",
+        "type": "captured",
+        "time": 240,
+        "received": 240,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "key",
+        "rule": "up-to-a-hundred",
+        "key": "s:o-1",
+        "results": [["pass", "", ["e1", "e2", "e3", "e4"]]]
+      }
+    ]
+  },
+  {
+    "name": "an end event received just before the version took effect still counts",
+    "contract": "sequence",
+    "watermark": 1000,
+    "period": {
+      "effectiveAt": 100
+    },
+    "events": [
+      {
+        "id": "e1",
+        "type": "completed",
+        "time": 95,
+        "received": 99,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 90,
+        "received": 101,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e2",
+        "results": [["pass", "", ["e2", "e1"]]]
+      }
+    ]
+  },
+  {
+    "name": "a dead letter of another type still holds a correlation open",
+    "contract": "sequence",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "created",
+        "time": 0,
+        "received": 0,
+        "key": "o-1",
+        "correlation": "c-1",
+        "skew": false
+      },
+      {
+        "id": "e2",
+        "type": "captured",
+        "time": 120,
+        "received": 120,
+        "key": "o-1",
+        "correlation": "c-2",
+        "skew": false
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "completed",
+        "received": 50
+      }
+    ],
+    "expect": [
+      {
+        "kind": "start",
+        "rule": "paid-order-ends",
+        "key": "s:o-1",
+        "start": "e2",
+        "results": [["indeterminate", "EVENT_DEAD_LETTERED", ["e2"]]]
+      }
+    ]
+  },
+  {
+    "name": "a dead letter holds a missing key open too",
+    "contract": "count",
+    "watermark": 1000,
+    "events": [
+      {
+        "id": "e1",
+        "type": "captured",
+        "time": 10,
+        "received": 10,
+        "key": null,
+        "correlation": "c-1",
+        "skew": false
+      }
+    ],
+    "deadLetters": [
+      {
+        "type": "captured",
+        "received": 20
+      }
+    ],
+    "expect": []
+  }
+]

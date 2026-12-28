@@ -149,9 +149,9 @@ go-check: ## Check formatting, vet and run unit tests with the race detector in 
 	@# These packages read files outside their Go module: settings reads .env.example, the others read the
 	@# shared fixtures, and envelope runs the TypeScript validator. Go cannot tell when their cached results are
 	@# stale, so they always run.
-	go test -race -timeout 2m $$(go list $(GO_PACKAGES) | grep -vE '/(platform/settings|internal/(envelope|relay|worker))$$')
+	go test -race -timeout 2m $$(go list $(GO_PACKAGES) | grep -vE '/(platform/settings|internal/(envelope|relay|worker|engine))$$')
 	go test -race -count=1 -timeout 2m ./services/internal/platform/settings/ ./services/event-worker/internal/worker/ \
-		$(addprefix ./services/ingestion-gateway/internal/,envelope/ relay/)
+		./services/event-worker/internal/engine/ $(addprefix ./services/ingestion-gateway/internal/,envelope/ relay/)
 
 policy: ## Check the zero-cost and safety guardrails
 	@node scripts/check-policy.ts
